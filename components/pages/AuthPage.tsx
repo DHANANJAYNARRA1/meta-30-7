@@ -1,0 +1,281 @@
+import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import axios from 'axios';
+
+const userTypes = ['Founder', 'Investor', 'Mentor', 'Organization', 'Knowledge Investor', 'Finance Investor', 'Other'];
+const orgTypeOptions = ["LLC", "Corporation", "Non-Profit", "Partnership"];
+const orgSizeOptions = ["1-10 employees", "11-50 employees", "51-200 employees", "201+ employees"];
+const roleOptions = ["CEO", "CTO", "Lead Developer", "Marketing Head", "Product Manager"];
+const investmentRangeOptions = ["$10k - $50k", "$50k - $250k", "$250k - $1M", "$1M+"];
+const investmentTimelineOptions = ["0-6 months", "6-12 months", "1-2 years", "2+ years"];
+const industryFocusOptions = ["AgriTech", "HealthTech", "FinTech", "GreenTech", "SaaS", "DeepTech"];
+const fundingStageOptions = ["Pre-Seed", "Seed", "Series A", "Series B+", "Bootstrapped"];
+const productCategoryOptions = ["B2B", "B2C", "SaaS", "Hardware", "Marketplace"];
+const incubationStatusOptions = ["Not Incubated", "Incubated", "Accelerated"];
+
+const AuthPage: React.FC = () => {
+  const [isLogin, setIsLogin] = useState(true);
+  const [signupSuccess, setSignupSuccess] = useState(false);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-xl my-8">
+        <div className="flex justify-center mb-8">
+          <div className="bg-gray-200 rounded-lg p-1 flex">
+            <button
+              onClick={() => { setIsLogin(true); setSignupSuccess(false); }}
+              className={`px-6 py-2 text-base font-semibold rounded-md transition-all duration-300 ${isLogin ? 'bg-indigo-600 text-white shadow' : 'bg-transparent text-gray-700'}`}
+            >Login</button>
+            <button
+              onClick={() => setIsLogin(false)}
+              className={`px-6 py-2 text-base font-semibold rounded-md transition-all duration-300 ${!isLogin ? 'bg-indigo-600 text-white shadow' : 'bg-transparent text-gray-700'}`}
+            >Sign Up</button>
+          </div>
+        </div>
+
+        {signupSuccess && isLogin && (
+          <div className="bg-green-100 border-l-4 border-green-500 text-green-700 p-4 mb-6 rounded-md" role="alert">
+            <p className="font-bold">Registration Successful</p>
+            <p>You can now log in with your new account.</p>
+          </div>
+        )}
+
+        {isLogin ? <LoginSection setIsLogin={setIsLogin} /> : <SignUpSection setIsLogin={setIsLogin} setSignupSuccess={setSignupSuccess} />}
+      </div>
+    </div>
+  );
+};
+
+const LoginSection: React.FC<{ setIsLogin: (isLogin: boolean) => void }> = ({ setIsLogin }) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [userType, setUserType] = useState('Founder'); // default user type
+
+  // 🔐 LOGIN
+  // AuthPage.tsx (inside handleLogin function)
+
+const handleLogin = async () => {
+  try {
+    const res = await axios.post('http://localhost:5001/api/auth/login', {
+      email,
+      password,
+    });
+
+    const { token, name, userType } = res.data;
+
+    if (!userType) {
+      console.error("userType missing in login response:", res.data);
+      throw new Error("Unknown userType");
+    }
+
+    localStorage.setItem(
+      'userInfo',
+      JSON.stringify({ token, name, userType }) // ✅ Save userType here
+    );
+
+    switch (userType) {
+      case 'Founder':
+        navigate('/founder-dashboard');
+        break;
+      case 'Investor':
+        navigate('/investor-dashboard');
+        break;
+          case 'Knowledge Investor':
+    navigate('/knowledge-investor-dashboard');
+    break;
+     case 'Finance Investor':
+    navigate('/finance-investor-dashboard');
+    break;
+      case 'Mentor':
+        navigate('/mentor-dashboard');
+        break;
+      case 'Admin':
+        navigate('/admin-dashboard');
+        break;
+      case 'SuperAdmin':
+        navigate('/superadmin-dashboard');
+        break;
+      default:
+        console.error('Unknown userType:', userType);
+        navigate('/');
+    }
+  } catch (err) {
+    console.error('handleLogin error:', err);
+    setError('Invalid email or password');
+  }
+};
+
+
+  return (
+    <div>
+      <h2 className="text-center text-3xl font-extrabold text-gray-900 mb-6">Sign in to Your Account</h2>
+      {error && <p className="text-center text-red-500 bg-red-100 p-2 rounded-lg mb-4">{error}</p>}
+      <form className="space-y-6" onSubmit={handleLogin}>
+        <input type="email" placeholder="Email Address" value={email} onChange={e => setEmail(e.target.value)} required className="auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition" />
+        <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required className="auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition" />
+        <div className="flex items-center justify-between">
+          <div className="flex items-center"><input id="remember-me" type="checkbox" className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" /><label htmlFor="remember-me" className="ml-2 block text-sm text-gray-900">Remember me</label></div>
+          <div className="text-sm"><a href="#" className="font-medium text-indigo-600 hover:text-indigo-500">Forgot password?</a></div>
+        </div>
+        <button type="submit" disabled={loading} className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-blue-500 text-white font-semibold rounded-lg shadow-md hover:from-indigo-700 hover:to-blue-600 disabled:opacity-50 disabled:cursor-not-allowed">{loading ? 'Signing In...' : 'Sign In'}</button>
+        <div className="text-center text-sm text-gray-600"><p>Don't have an account? <button type="button" onClick={() => setIsLogin(false)} className="font-medium text-indigo-600 hover:text-indigo-500">Sign Up</button></p></div>
+        <div className="text-center text-sm text-gray-600"><p>Super Admin? <NavLink to="/super-admin-login" className="font-medium text-indigo-600 hover:text-indigo-500">Access Admin Panel</NavLink></p></div>
+      </form>
+    </div>
+  );
+};
+const SignUpSection: React.FC<{ setIsLogin: (isLogin: boolean) => void, setSignupSuccess: (success: boolean) => void }> = ({ setIsLogin, setSignupSuccess }) => {
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [formData, setFormData] = useState<any>({
+    userType: '', name: '', email: '', contact: '', password: '', confirmPassword: ''
+  });
+  const [dynamicFields, setDynamicFields] = useState<any>({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  // Define the form data type
+interface FormData {
+  name: string;
+  email: string;
+  password: string;
+  uploadedData?: string;
+  userType?: string;
+}
+
+// Define the dynamic field types (based on your switch cases)
+type DynamicFields =
+  | { organizationType: string; organizationSize: string }
+  | { professionalRole: string; industryExpertise: string }
+  | { investmentRange: string; investmentTimeline: string; industryFocus: string }
+  | { fundingStage: string; productCategory: string; fundingRangeNeeded: string; incubationStatus: string }
+  | {};
+
+// Fixed function
+const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const { name, value } = e.target;
+
+  setFormData((prev: FormData) => ({
+    ...prev,
+    [name]: value, // Automatically update matching field like name, email, etc.
+  }));
+
+  if (name === 'userType') {
+    switch (value) {
+      case 'Organization':
+        setDynamicFields({ organizationType: '', organizationSize: '' });
+        break;
+      case 'Mentor':
+        setDynamicFields({ professionalRole: '', industryExpertise: '' });
+        break;
+      case 'Investor':
+      case 'Knowledge Investor':
+      case 'Finance Investor':
+        setDynamicFields({ investmentRange: '', investmentTimeline: '', industryFocus: '' });
+        break;
+      case 'Founder':
+        setDynamicFields({
+          fundingStage: '',
+          productCategory: '',
+          fundingRangeNeeded: '',
+          incubationStatus: '',
+        });
+        break;
+      default:
+        setDynamicFields({});
+    }
+  }
+};
+
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (formData.password !== formData.confirmPassword) {
+      setError("Passwords do not match!");
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch('http://localhost:5001/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...formData, ...dynamicFields }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({ message: 'Unknown registration error' }));
+        throw new Error(data.message || 'Something went wrong');
+      }
+
+      setSignupSuccess(true);
+      setIsLogin(true);
+    } catch (err: any) {
+      console.error('Registration API call failed:', err);
+      setError(err?.message || 'Something went wrong');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const renderDynamicFields = () => {
+    const commonInputClass = "auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition";
+    switch (formData.userType) {
+      case 'Organization': return (<>
+        <select name="organizationType" onChange={handleInputChange} required className={commonInputClass}><option value="">Organization Type</option>{orgTypeOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <select name="organizationSize" onChange={handleInputChange} required className={commonInputClass}><option value="">Organization Size</option>{orgSizeOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+      </>);
+      case 'Mentor': return (<>
+        <select name="professionalRole" onChange={handleInputChange} required className={commonInputClass}><option value="">Professional Role</option>{roleOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <input type="text" name="industryExpertise" placeholder="e.g. FinTech, AI, Marketing" onChange={handleInputChange} required className={commonInputClass} />
+      </>);
+      case 'Investor': case 'Knowledge Investor': case 'Finance Investor': return (<>
+        <select name="investmentRange" onChange={handleInputChange} required className={commonInputClass}><option value="">Investment Range</option>{investmentRangeOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <select name="investmentTimeline" onChange={handleInputChange} required className={commonInputClass}><option value="">Investment Timeline</option>{investmentTimelineOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <select name="industryFocus" onChange={handleInputChange} required className={commonInputClass}><option value="">Industry Focus</option>{industryFocusOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+      </>);
+      case 'Founder': return (<>
+        <select name="fundingStage" onChange={handleInputChange} required className={commonInputClass}><option value="">Funding Stage</option>{fundingStageOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <select name="productCategory" onChange={handleInputChange} required className={commonInputClass}><option value="">Product Category</option>{productCategoryOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <select name="fundingRangeNeeded" onChange={handleInputChange} required className={commonInputClass}><option value="">Funding Range Needed</option>{investmentRangeOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+        <select name="incubationStatus" onChange={handleInputChange} required className={commonInputClass}><option value="">Incubation Status</option>{incubationStatusOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>
+      </>);
+      default: return null;
+    }
+  };
+
+  const inputClass = "auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition";
+
+  return (
+    <div>
+      <h2 className="text-center text-3xl font-extrabold text-gray-900 mb-6">Create an Account</h2>
+      {error && <p className="text-center text-red-500 bg-red-100 p-2 rounded-lg mb-4">{error}</p>}
+      <form className="space-y-4" onSubmit={handleRegister}>
+        <select name="userType" value={formData.userType} onChange={handleInputChange} required className={inputClass}>
+          <option value="" disabled>Select User Type</option>
+          {userTypes.map(type => <option key={type} value={type}>{type}</option>)}
+        </select>
+        <input type="text" name="name" placeholder="Full Name" value={formData.name} onChange={handleInputChange} required className={inputClass} />
+        <input type="email" name="email" placeholder="Email Address" value={formData.email} onChange={handleInputChange} required className={inputClass} />
+        <input type="tel" name="contact" placeholder="Contact Number" value={formData.contact} onChange={handleInputChange} required className={inputClass} />
+        <div className="relative">
+          <input type={showPassword ? "text" : "password"} name="password" placeholder="Password" value={formData.password} onChange={handleInputChange} required className={inputClass} />
+          <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-800"><span className="sr-only">Toggle password visibility</span>{showPassword ? <EyeOff /> : <Eye />}</button>
+        </div>
+        <div className="relative">
+          <input type={showConfirmPassword ? "text" : "password"} name="confirmPassword" placeholder="Confirm Password" value={formData.confirmPassword} onChange={handleInputChange} required className={inputClass} />
+          <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-800"><span className="sr-only">Toggle confirm password visibility</span>{showConfirmPassword ? <EyeOff /> : <Eye />}</button>
+        </div>
+        {renderDynamicFields()}
+        <button type="submit" disabled={loading} className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-purple-500 text-white font-semibold rounded-lg shadow-md hover:from-indigo-700 hover:to-purple-600 disabled:opacity-50 disabled:cursor-not-allowed">{loading ? 'Creating Account...' : 'Create Account'}</button>
+        <div className="text-center text-sm text-gray-600"><p>Already have an account? <button type="button" onClick={() => setIsLogin(true)} className="font-medium text-indigo-600 hover:text-indigo-500">Sign In</button></p></div>
+      </form>
+    </div>
+  );
+}
+export default AuthPage;
