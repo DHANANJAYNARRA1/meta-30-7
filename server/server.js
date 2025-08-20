@@ -2,9 +2,23 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import path from 'path';
+import fs from 'fs';
+import http from 'http';
 import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
+import userRoutes from './routes/userRoutes.js';
+import messageRoutes from './routes/messageRoutes.js';
+import userActivityRoutes from './routes/userActivityRoutes.js';
+import productInterestRoutes from './routes/productInterestRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import productRoutes from './routes/productRoutes.js';
+import formRoutes from './routes/formRoutes.js';
+import externalRoutes from './routes/externalRoutes.js';
+import mediaRoutes from './routes/mediaRoutes.js';
+import contentRoutes from './routes/contentRoutes.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
+import initializeWebSocketServer from './services/websocketService.js';
 
 dotenv.config();
 
@@ -15,19 +29,80 @@ if (!process.env.JWT_SECRET) {
 
 const startServer = async () => {
   try {
+    console.log('Attempting to connect to MongoDB...');
     await connectDB();
     console.log('✅ MongoDB connected successfully');
 
     const app = express();
 
     // ✅ Middleware
-    app.use(cors());
-    app.use(express.json());
+    app.use(cors({
+      origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5001'], // Allow all relevant ports
+      credentials: true,
+    }));
+    
+    // Request logging middleware
+    app.use((req, res, next) => {
+      console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+      console.log('Request headers:', req.headers);
+      
+      // For debugging request body (except file uploads)
+      if (req.method !== 'GET' && !req.url.includes('/update-profile-image') && !req.url.includes('/create-admin')) {
+        console.log('Request body:', req.body);
+      } else if (req.url.includes('/create-admin') || req.url.includes('/update-profile-image')) {
+        console.log('File upload request detected - body logging skipped');
+      }
+      
+      // Capture and log response
+      const originalSend = res.send;
+      res.send = function(body) {
+        // Log response status
+        console.log(`[${new Date().toISOString()}] Response ${res.statusCode} for ${req.method} ${req.url}`);
+        
+        // Only log response body for non-binary responses and if not too large
+        if (typeof body === 'string' && body.length < 1000 && !req.url.includes('/uploads/')) {
+          try {
+            // Try to parse as JSON for better logging
+            const parsed = JSON.parse(body);
+            console.log('Response body:', parsed);
+          } catch (e) {
+            // If not JSON, log as is (truncated)
+            console.log(`Response body: ${body.substring(0, 200)}${body.length > 200 ? '...' : ''}`);
+          }
+        } else {
+          console.log('Response body: [binary or large data - not logged]');
+        }
+        
+        return originalSend.call(this, body);
+      };
+      
+      next();
+    });
+    
+    // Parse JSON with enhanced error handling
+    app.use(express.json({
+      verify: (req, res, buf, encoding) => {
+        try {
+          JSON.parse(buf);
+        } catch (e) {
+          console.error('Invalid JSON in request body:', e.message);
+          res.status(400).json({ message: 'Invalid JSON in request body', error: e.message });
+          throw new Error('Invalid JSON');
+        }
+      },
+      limit: '10mb' // Increase JSON payload size limit
+    }));
     app.use(express.urlencoded({ extended: true }));
 
-    // ✅ CORS Headers (optional fallback)
+    // ✅ CORS Headers (additional configuration for flexibility)
     app.use((req, res, next) => {
-      res.header('Access-Control-Allow-Origin', '*');
+      const allowedOrigins = ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5001'];
+      const origin = req.headers.origin;
+      
+      if (origin && allowedOrigins.includes(origin)) {
+        res.header('Access-Control-Allow-Origin', origin);
+      }
+      
       res.header(
         'Access-Control-Allow-Headers',
         'Origin, X-Requested-With, Content-Type, Accept, Authorization'
@@ -39,30 +114,65 @@ const startServer = async () => {
       next();
     });
 
-    app.use(cors({
-  origin: 'http://localhost:5173', // frontend port
-  credentials: true,
-}));
 
-    // ✅ API Routes
-    app.use('/api/auth', authRoutes);
-    // app.use('/api/users', userRoutes);     // ← Uncomment if needed
-    // app.use('/api/messages', messageRoutes);
-
-    // ✅ Serve frontend if exists
+    // Create uploads directory if it doesn't exist
     const __filename = fileURLToPath(import.meta.url);
     const __dirname = path.dirname(__filename);
+    const uploadsDir = path.join(__dirname, 'uploads');
+    
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      console.log('✅ Uploads directory created');
+    }
+    
+    // Serve static files from uploads directory
+    app.use('/uploads', express.static(uploadsDir));
+    
+    // ✅ API Routes
+    app.use('/api/auth', authRoutes);
+    app.use('/api/users', userRoutes);
+    app.use('/api/messages', messageRoutes);
+    app.use('/api/activity', userActivityRoutes);
+    app.use('/api/product-interest', productInterestRoutes);
+    app.use('/api', dashboardRoutes);
+    
+    // New API Routes
+    app.use('/api/products', productRoutes);
+    app.use('/api/forms', formRoutes);
+    app.use('/api/external', externalRoutes);
+    app.use('/api/media', mediaRoutes);
+    app.use('/api/content', contentRoutes);
+    app.use('/api/analytics', analyticsRoutes);
+
+    // ✅ Serve frontend if exists
     const rootDir = path.resolve(__dirname, '..');
 
     app.use(express.static(rootDir));
     app.get('*', (req, res) => {
+      // Check if the request is for an API route
+      if (req.path.startsWith('/api/')) {
+        // Return JSON for API routes that weren't matched by previous handlers
+        return res.status(404).json({ error: 'API endpoint not found' });
+      }
+      // For non-API routes, serve the frontend
       res.sendFile(path.join(rootDir, 'index.html'));
     });
 
+    // ✅ Create HTTP server
+    const server = http.createServer(app);
+    
+    // ✅ Initialize WebSocket server
+    const websocketServer = initializeWebSocketServer(server);
+    
+    // Make WebSocket server available to routes and controllers
+    app.set('websocketServer', websocketServer);
+    app.set('io', websocketServer);
+    
     // ✅ Start Server
     const PORT = process.env.PORT || 5001;
-    app.listen(PORT, () => {
+    server.listen(PORT, () => {
       console.log(`🚀 Server running in ${process.env.NODE_ENV || 'development'} on port ${PORT}`);
+      console.log(`🔌 WebSocket server initialized`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);

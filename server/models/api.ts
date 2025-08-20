@@ -1,9 +1,8 @@
-const API_BASE_URL = 'http://localhost:5001';
-
+// API base URL is no longer needed with Vite proxy
 export const api = async (endpoint: string, options: RequestInit = {}) => {
-  const url = `${API_BASE_URL}${endpoint}`;
+  const url = endpoint;
   
-  const defaultHeaders = {
+  const defaultHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
   };
   
@@ -15,7 +14,7 @@ export const api = async (endpoint: string, options: RequestInit = {}) => {
       if (userInfo.token) {
         defaultHeaders['Authorization'] = `Bearer ${userInfo.token}`;
       }
-    } catch (e) {
+    } catch (e: unknown) {
       console.error('Error parsing user info from localStorage', e);
     }
   }
@@ -39,13 +38,32 @@ export const api = async (endpoint: string, options: RequestInit = {}) => {
       throw new Error(errorData.message || `HTTP error! Status: ${response.status}`);
     }
     
-    return await response.json();
-  } catch (error) {
+    try {
+      const data = await response.json();
+      // Validate that the parsed data is a valid object or array
+      if (data === null || (typeof data !== 'object' && !Array.isArray(data))) {
+        console.error('Invalid JSON format received:', data);
+        throw new Error('Invalid data format received from server');
+      }
+      return data;
+    } catch (error: unknown) {
+      console.error('Error parsing JSON response:', error);
+      if (error instanceof Error) {
+        throw new Error(`Invalid JSON response from server: ${error.message}`);
+      } else {
+        throw new Error('Invalid JSON response from server');
+      }
+    }
+  } catch (error: unknown) {
     console.error('API request failed:', error);
     if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
       throw new Error('Unable to connect to the server. Please make sure the server is running.');
     }
-    throw error;
+    if (error instanceof Error) {
+      throw error;
+    } else {
+      throw new Error('Unknown error occurred during API request');
+    }
   }
 };
 

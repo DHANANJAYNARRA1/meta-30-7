@@ -3,6 +3,12 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Droplets, HeartPulse, Cpu, Trees, Check, AlertTriangle, Rocket } from 'lucide-react';
 
+// Fallback function for image loading errors
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    e.currentTarget.src = '/images/placeholder.svg';
+    console.log('Image failed to load, using placeholder');
+};
+
 const solutionsData = [
     {
         title: "Hydroponics",
@@ -10,7 +16,7 @@ const solutionsData = [
         problem: "Traditional soil-based agriculture faces challenges including water wastage, soil degradation, and limited growing space.",
         solution: "Our hydroponic systems use 90% less water than traditional farming, eliminate soil issues, and can be set up in urban environments with limited space. These systems provide faster plant growth and higher yields year-round.",
         benefits: ["90% water conservation compared to traditional farming.", "Year-round crop production regardless of weather.", "Higher yields in smaller spaces.", "Pesticide-free and organic produce.", "Reduced transportation costs for urban areas."],
-        image: "https://images.unsplash.com/photo-1615565184994-13f683238a43?q=80&w=1974&auto=format&fit=crop",
+        image: "/images/hydroponics-solution.svg",
         color: "green"
     },
     {
@@ -19,7 +25,7 @@ const solutionsData = [
         problem: "Conventional ECG monitoring is often limited to clinical settings, expensive to deploy, and lacks real-time data analysis capabilities.",
         solution: "Our portable ECG solutions offer continuous monitoring outside hospitals. A-powered early warning systems and remote physician access. This technology helps identify cardiac events before they become life-threatening.",
         benefits: ["24/7 continuous cardiac monitoring at home.", "AI-powered early detection of irregularities.", "Instant alerts to healthcare providers.", "Reduced hospital visits and healthcare costs.", "Peace of mind for patients and families."],
-        image: "https://images.unsplash.com/photo-1505751172876-6661e074565e?q=80&w=2070&auto=format&fit=crop",
+        image: "/images/ecg-solution.svg",
         color: "red"
     },
     {
@@ -28,7 +34,7 @@ const solutionsData = [
         problem: "Traditional computing systems often lack the power and efficiency needed for complex enterprise operations and data processing.",
         solution: "Our HPS systems provide advanced computing power with optimized energy efficiency, scalable architecture, and integrated security features for modern enterprise needs.",
         benefits: ["Enhanced processing power for complex operations.", "Energy-efficient computing solutions.", "Scalable architecture for growing businesses.", "Advanced security and data protection.", "Reduced operational costs and downtime."],
-        image: "https://images.unsplash.com/photo-1593642702821-c8da6771f0c6?q=80&w=1932&auto=format&fit=crop",
+        image: "/images/hps-systems.svg",
         color: "blue"
     },
     {
@@ -37,7 +43,7 @@ const solutionsData = [
         problem: "Urban residents often lack access to fresh produce and green spaces, leading to poor nutrition and a disconnection from nature.",
         solution: "Our terrace garden solutions enable urban dwellers to grow fresh produce at home using smart irrigation, monitoring systems, and space-efficient designs.",
         benefits: ["Fresh, organic produce at home.", "Automated irrigation and monitoring.", "Space-efficient vertical growing systems.", "Educational value for families.", "Reduced carbon footprint from food transport."],
-        image: "https://images.unsplash.com/photo-1466611653911-9598618f85ce?q=80&w=2070&auto=format&fit=crop",
+        image: "/images/terrace-garden-solution.svg",
         color: "emerald"
     },
 ];
@@ -54,7 +60,12 @@ const SolutionCard: React.FC<{ solution: typeof solutionsData[0]; isReversed: bo
     return (
         <div className={`flex flex-col md:flex-row items-center gap-8 ${isReversed ? 'md:flex-row-reverse' : ''}`}>
              <div className="md:w-1/2 w-full">
-                <img src={solution.image} alt={solution.title} className="w-full h-full object-cover rounded-2xl shadow-lg min-h-[300px]"/>
+                <img 
+                    src={solution.image} 
+                    alt={solution.title} 
+                    className="w-full h-full object-cover rounded-2xl shadow-lg min-h-[300px]" 
+                    onError={handleImageError}
+                />
             </div>
             <div className="md:w-1/2 w-full p-6">
                 <div className="space-y-6">

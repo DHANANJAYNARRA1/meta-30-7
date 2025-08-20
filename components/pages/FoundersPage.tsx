@@ -1,7 +1,12 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Rocket, Users, BarChart3, CheckCircle, HelpCircle, DollarSign, X } from 'lucide-react';
+
+// Fallback function for image loading errors
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    e.currentTarget.src = '/images/placeholder.svg';
+    console.log('Image failed to load, using placeholder');
+};
 
 const founderFAQs = [
   { q: 'How does the platform help me raise funding?', a: 'We connect you with a curated network of investors and provide tools to streamline your fundraising journey.' },
@@ -47,10 +52,10 @@ const floatingTagPositions = [
   { top: '48%', left: '5%', delay: '3.2s' },  // Deal Rails
   { top: '65%', left: '85%', delay: '1.2s' }, // ESOP Docs
   { top: '80%', left: '30%', delay: '2.8s' }, // Term Sheet
-  { top: '58%', left: '48%', delay: '0.2s' }, // DD
+    { top: '66%', left: '48%', delay: '0.2s' }, // DD
   { top: '30%', left: '82%', delay: '3.5s' }, // Compliance
   { top: '68%', left: '25%', delay: '1.8s' }, // Filing
-  { top: '45%', left: '65%', delay: '0.6s' }, // SAFE
+  { top: '35%', left: '65%', delay: '0.6s' }, // SAFE
   { top: '65%', left: '55%', delay: '2.2s' }, // Escrow
   { top: '88%', left: '10%', delay: '1.4s' }, // Retention
   { top: '25%', left: '20%', delay: '3.8s' }, // Pitch Deck
@@ -62,12 +67,12 @@ const floatingTagPositions = [
 
 
 const productSlides = [
-  { name: 'Funding Match', desc: 'Connect instantly with relevant investors based on your startup profile.', image: 'https://images.unsplash.com/photo-1556761175-b413da4baf72?q=80&w=1974&auto=format&fit=crop' },
-  { name: 'Mentor Network', desc: 'Access a curated network of industry experts and advisors.', image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=2070&auto=format&fit=crop' },
-  { name: 'Analytics Suite', desc: 'Track investor interest, document status, and funding progress in real time.', image: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?q=80&w=2070&auto=format&fit=crop' },
-  { name: 'Document Automation', desc: 'Automate and manage all your fundraising and compliance documents.', image: 'https://images.unsplash.com/photo-1556761175-b413da4baf72?q=80&w=1974&auto=format&fit=crop' },
-  { name: 'Market Access', desc: 'Expand your reach with our market access programs and global network.', image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=2070&auto=format&fit=crop' },
-  { name: 'Investor CRM', desc: 'Manage investor relationships and communications in one place.', image: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?q=80&w=2070&auto=format&fit=crop' },
+  { name: 'Funding Match', desc: 'Connect instantly with relevant investors based on your startup profile.', image: '/images/funding-match.svg' },
+  { name: 'Mentor Network', desc: 'Access a curated network of industry experts and advisors.', image: '/images/mentor-network.svg' },
+  { name: 'Analytics Suite', desc: 'Track investor interest, document status, and funding progress in real time.', image: '/images/analytics-suite.svg' },
+  { name: 'Document Automation', desc: 'Automate and manage all your fundraising and compliance documents.', image: '/images/document-automation.svg' },
+  { name: 'Market Access', desc: 'Expand your reach with our market access programs and global network.', image: '/images/market-access.svg' },
+  { name: 'Investor CRM', desc: 'Manage investor relationships and communications in one place.', image: '/images/investor-crm.svg' },
 ];
 
 export const FoundersPage: React.FC = () => {
@@ -83,6 +88,7 @@ export const FoundersPage: React.FC = () => {
         }
         .animate-scroll-x {
           animation: scroll-x 40s linear infinite;
+          will-change: transform;
         }
         @keyframes floatTag {
             0%, 100% {
@@ -94,11 +100,15 @@ export const FoundersPage: React.FC = () => {
         }
         .animate-floatTag {
             animation: floatTag 4s ease-in-out infinite;
+            will-change: transform;
+        }
+        body {
+            overflow-x: hidden;
         }
       `}</style>
       {/* Hero Section */}
-      <div className="relative min-h-[100vh] flex flex-col items-center justify-center overflow-hidden pt-24" style={{background: 'linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 40%, #f0abfc 100%)'}}>
-        <div className="relative z-10 text-center">
+      <div className="relative min-h-[100vh] flex flex-col items-center justify-center overflow-hidden pt-24 w-full" style={{background: 'linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 40%, #f0abfc 100%)'}}>
+        <div className="relative z-10 text-center w-full max-w-4xl mx-auto px-4">
           <h1 className="text-5xl md:text-6xl font-extrabold text-gray-900 mb-4 drop-shadow-lg px-4">Find your next <span className="text-blue-600">investor</span></h1>
           <p className="text-xl md:text-2xl font-semibold text-gray-700 mb-12 drop-shadow px-4">Raise capital, find mentors, and access new markets with our business platform.</p>
         </div>
@@ -131,13 +141,18 @@ export const FoundersPage: React.FC = () => {
         )}
       </div>
       {/* Products Row Section */}
-      <div className="w-full py-12 bg-[#231126] flex flex-col items-center">
+      <div className="w-full py-12 bg-[#231126] flex flex-col items-center overflow-hidden">
         <hr className="w-3/4 border-t border-gray-400/30 mb-10" />
         <div className="w-full overflow-hidden [mask-image:_linear-gradient(to_right,transparent_0,_black_128px,_black_calc(100%-128px),transparent_100%)]">
-            <div className="flex animate-scroll-x">
+            <div className="flex animate-scroll-x will-change-transform">
                 {[...productSlides, ...productSlides].map((product, idx) => (
                      <div key={idx} className="flex-shrink-0 w-[280px] bg-white rounded-2xl shadow-lg p-6 flex flex-col items-center text-center mx-6">
-                      <img src={product.image} alt={product.name} className="w-24 h-24 object-cover rounded-xl mb-4" />
+                      <img 
+                        src={product.image} 
+                        alt={product.name} 
+                        className="w-24 h-24 object-cover rounded-xl mb-4" 
+                        onError={handleImageError}
+                      />
                       <h3 className="text-lg font-bold mb-2 text-gray-900">{product.name}</h3>
                       <p className="text-gray-700 text-sm">{product.desc}</p>
                     </div>
@@ -145,8 +160,8 @@ export const FoundersPage: React.FC = () => {
             </div>
         </div>
       </div>
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 py-16 px-4">
-        <div className="max-w-5xl mx-auto">
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 py-16 px-4 overflow-x-hidden">
+        <div className="max-w-5xl mx-auto w-full">
           {/* Problem & Solution */}
           <div className="grid md:grid-cols-2 gap-12 mb-16">
             <div className="bg-white rounded-2xl shadow-lg p-8">

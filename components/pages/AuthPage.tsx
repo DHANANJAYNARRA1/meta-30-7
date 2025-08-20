@@ -50,63 +50,139 @@ const AuthPage: React.FC = () => {
 const LoginSection: React.FC<{ setIsLogin: (isLogin: boolean) => void }> = ({ setIsLogin }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const [name, setName] = useState('');
-  const [userType, setUserType] = useState('Founder'); // default user type
 
   // 🔐 LOGIN
   // AuthPage.tsx (inside handleLogin function)
 
-const handleLogin = async () => {
+const handleLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setLoading(true);
+  setError('');
+  
   try {
-    const res = await axios.post('http://localhost:5001/api/auth/login', {
+    const res = await axios.post('/api/auth/login', {
       email,
       password,
     });
 
-    const { token, name, userType } = res.data;
+    const { token, name, userType, profileImage, _id, uniqueId } = res.data;
 
     if (!userType) {
       console.error("userType missing in login response:", res.data);
       throw new Error("Unknown userType");
     }
 
+    // Store complete user info including profile image and uniqueId
     localStorage.setItem(
       'userInfo',
-      JSON.stringify({ token, name, userType }) // ✅ Save userType here
+      JSON.stringify({ token, name, userType, profileImage, _id, uniqueId })
     );
+    
+    console.log(`Login successful for ${userType} user: ${name} (${uniqueId || 'No uniqueId'})`);
+    
+    // Log activity after successful login
+    try {
+      // Use the current origin to determine the API URL
+      await axios.post('/api/activity/log', 
+        {
+          activityType: 'login',
+          page: '/auth',
+          details: { method: 'regular_login' }
+        },
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        }
+      );
+    } catch (activityErr: unknown) {
+      console.error('Failed to log login activity:', activityErr);
+      // Continue with login process even if activity logging fails
+    }
 
+    // Redirect based on user type
+    let dashboardPath = '/';
     switch (userType) {
       case 'Founder':
-        navigate('/founder-dashboard');
+        dashboardPath = '/founder-dashboard';
         break;
       case 'Investor':
-        navigate('/investor-dashboard');
+        dashboardPath = '/investor-dashboard';
         break;
-          case 'Knowledge Investor':
-    navigate('/knowledge-investor-dashboard');
-    break;
-     case 'Finance Investor':
-    navigate('/finance-investor-dashboard');
-    break;
+      case 'Knowledge Investor':
+        dashboardPath = '/knowledge-investor-dashboard';
+        break;
+      case 'Finance Investor':
+        dashboardPath = '/finance-investor-dashboard';
+        break;
       case 'Mentor':
-        navigate('/mentor-dashboard');
+        dashboardPath = '/mentor-dashboard';
         break;
       case 'Admin':
-        navigate('/admin-dashboard');
+        dashboardPath = '/admin-dashboard';
+        console.log('Admin login detected - redirecting to admin dashboard');
+        console.log('Admin details:', { name, uniqueId, _id });
         break;
       case 'SuperAdmin':
-        navigate('/superadmin-dashboard');
+        dashboardPath = '/superadmin-dashboard';
+        break;
+      case 'Organization':
+        dashboardPath = '/organization-dashboard';
         break;
       default:
         console.error('Unknown userType:', userType);
-        navigate('/');
+        dashboardPath = '/';
     }
-  } catch (err) {
+    
+    console.log(`Redirecting ${userType} user to ${dashboardPath}`);
+    
+    // Ensure we have a valid dashboard path
+    if (!dashboardPath || dashboardPath === '/') {
+      console.error('Invalid dashboard path for userType:', userType);
+      // Fallback based on user type if path is invalid
+      if (userType === 'Mentor') {
+        console.log('Applying Mentor fallback path');
+        dashboardPath = '/mentor-dashboard';
+      } else if (userType === 'Investor' || userType.includes('Investor')) {
+        console.log('Applying Investor fallback path');
+        dashboardPath = '/investor-dashboard';
+      }
+    }
+    
+    console.log(`Final redirect path for ${userType}: ${dashboardPath}`);
+    
+    // Log page visit activity for the dashboard
+    try {
+      // Use the current origin to determine the API URL
+      await axios.post('/api/activity/log', 
+        {
+          activityType: 'page_visit',
+          page: dashboardPath,
+          details: { method: 'login_redirect' }
+        },
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        }
+      );
+    } catch (activityErr: unknown) {
+      console.error('Failed to log dashboard visit activity:', activityErr);
+      // Continue with navigation even if activity logging fails
+    }
+    
+    navigate(dashboardPath);
+  } catch (err: unknown) {
     console.error('handleLogin error:', err);
     setError('Invalid email or password');
+    setLoading(false);
+    // Auto-refresh the page after 2 seconds when credentials are invalid
+    // Don't auto-refresh on error as it can cause UI issues
+    // Just let the user try again
   }
 };
 
@@ -117,7 +193,24 @@ const handleLogin = async () => {
       {error && <p className="text-center text-red-500 bg-red-100 p-2 rounded-lg mb-4">{error}</p>}
       <form className="space-y-6" onSubmit={handleLogin}>
         <input type="email" placeholder="Email Address" value={email} onChange={e => setEmail(e.target.value)} required className="auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition" />
-        <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required className="auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition" />
+        <div className="relative">
+          <input 
+            type={showPassword ? "text" : "password"} 
+            placeholder="Password" 
+            value={password} 
+            onChange={e => setPassword(e.target.value)} 
+            required 
+            className="auth-input text-black w-full px-4 py-3 bg-gray-100 border-2 border-transparent rounded-lg focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition" 
+          />
+          <button 
+            type="button" 
+            onClick={() => setShowPassword(!showPassword)} 
+            className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-800"
+          >
+            <span className="sr-only">Toggle password visibility</span>
+            {showPassword ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center"><input id="remember-me" type="checkbox" className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" /><label htmlFor="remember-me" className="ml-2 block text-sm text-gray-900">Remember me</label></div>
           <div className="text-sm"><a href="#" className="font-medium text-indigo-600 hover:text-indigo-500">Forgot password?</a></div>
@@ -147,14 +240,6 @@ interface FormData {
   uploadedData?: string;
   userType?: string;
 }
-
-// Define the dynamic field types (based on your switch cases)
-type DynamicFields =
-  | { organizationType: string; organizationSize: string }
-  | { professionalRole: string; industryExpertise: string }
-  | { investmentRange: string; investmentTimeline: string; industryFocus: string }
-  | { fundingStage: string; productCategory: string; fundingRangeNeeded: string; incubationStatus: string }
-  | {};
 
 // Fixed function
 const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -202,22 +287,42 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('http://localhost:5001/api/auth/register', {
+      const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...formData, ...dynamicFields }),
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({ message: 'Unknown registration error' }));
-        throw new Error(data.message || 'Something went wrong');
+        try {
+          const errorText = await response.text();
+          let errorData;
+          try {
+            // Try to parse error as JSON
+            errorData = JSON.parse(errorText);
+          } catch (e: unknown) {
+            // If parsing fails, create a default error object
+            errorData = { message: 'Unknown registration error' };
+          }
+          throw new Error(errorData.message || `Registration failed (${response.status})`);
+        } catch (e: unknown) {
+          if (e instanceof Error) {
+            throw new Error(e.message || 'Registration failed');
+          } else {
+            throw new Error('Registration failed');
+          }
+        }
       }
 
       setSignupSuccess(true);
       setIsLogin(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Registration API call failed:', err);
-      setError(err?.message || 'Something went wrong');
+      if (err instanceof Error) {
+        setError(err.message || 'Something went wrong');
+      } else {
+        setError('Something went wrong');
+      }
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { HashRouter, Routes, Route, useLocation, Navigate, useNavigate } from 'react-router-dom';
+import React from 'react';
+import { HashRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/pages/HomePage';
@@ -7,16 +7,22 @@ import { FoundersPage } from './components/pages/FoundersPage';
 import { InvestorsPage } from './components/pages/InvestorsPage';
 import AuthPage from './components/pages/AuthPage';
 import { SuperAdminLoginPage } from './components/pages/SuperAdminLoginPage';
-import { FounderDashboard } from './components/pages/dashboards/FounderDashboard';
-import { InvestorDashboard } from './components/pages/dashboards/InvestorDashboard';
-import { AdminDashboard } from './components/pages/dashboards/AdminDashboard';
-import { SuperAdminDashboard } from './components/pages/dashboards/SuperAdminDashboard';
+import { FounderDashboard } from './components/pages/dashboards/FounderDashboard.tsx';
+import { InvestorDashboard } from './components/pages/dashboards/InvestorDashboard.tsx';
+import { KnowledgeInvestorDashboard } from './components/pages/dashboards/KnowledgeInvestorDashboard.tsx';
+import { FinanceInvestorDashboard } from './components/pages/dashboards/FinanceInvestorDashboard.tsx';
+import MentorDashboard from './components/pages/dashboards/MentorDashboard.tsx';
+import { OrganizationDashboard } from './components/pages/dashboards/OrganizationDashboard.tsx';
+import { AdminDashboard } from './components/pages/dashboards/AdminDashboard.tsx';
+import { SuperAdminDashboard } from './components/pages/dashboards/SuperAdminDashboard.tsx';
+import SettingsPage from './components/pages/SettingsPage';
+
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 const AppContent = () => {
   const location = useLocation();
 
-  // Hide header/footer on dashboard pages only
+  // Only hide header/footer on dashboard pages, show on all other pages including auth
   const hideHeaderFooter = location.pathname.includes('dashboard');
 
   return (
@@ -29,6 +35,7 @@ const AppContent = () => {
           <Route path="/investors" element={<InvestorsPage />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/super-admin-login" element={<SuperAdminLoginPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
 
           {/* Dashboards */}
           <Route
@@ -42,8 +49,40 @@ const AppContent = () => {
           <Route
             path="/investor-dashboard"
             element={
-              <ProtectedRoute roles={['Investor', 'Knowledge Investor', 'Finance Investor']}>
+              <ProtectedRoute roles={['Investor']}>
                 <InvestorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/knowledge-investor-dashboard"
+            element={
+              <ProtectedRoute roles={['Knowledge Investor']}>
+                <KnowledgeInvestorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finance-investor-dashboard"
+            element={
+              <ProtectedRoute roles={['Finance Investor']}>
+                <FinanceInvestorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/mentor-dashboard"
+            element={
+              <ProtectedRoute roles={['Mentor']}>
+                <MentorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/organization-dashboard"
+            element={
+              <ProtectedRoute roles={['Organization']}>
+                <OrganizationDashboard />
               </ProtectedRoute>
             }
           />

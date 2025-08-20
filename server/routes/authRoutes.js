@@ -15,16 +15,23 @@ router.post('/register', async (req, res) => {
       return res.status(403).json({ message: 'SuperAdmin cannot be registered via API.' });
     }
 
-    const uniqueId = generateUniqueId(userType);
+    const uniqueId = await generateUniqueId(userType);
 
     const {
+      // Organization fields
       organizationType,
       organizationSize,
+      
+      // Mentor fields
       professionalRole,
       industryExpertise,
+      
+      // Investor fields
       investmentRange,
       investmentTimeline,
       industryFocus,
+      
+      // Founder fields
       fundingStage,
       productCategory,
       fundingRangeNeeded,
@@ -70,6 +77,7 @@ router.post('/register', async (req, res) => {
         userData.fundingRangeNeeded = fundingRangeNeeded;
         userData.incubationStatus = incubationStatus;
         break;
+
     }
 
     const user = await User.create(userData);

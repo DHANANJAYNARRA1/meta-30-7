@@ -3,12 +3,18 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DollarSign, Star, TrendingUp, Rocket } from 'lucide-react';
 
+// Fallback function for image loading errors
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  e.currentTarget.src = '/images/placeholder.svg';
+  console.log('Image failed to load, using placeholder');
+};
+
 const categoriesData = [
   {
     tag: 'AgriTech',
     product: {
       name: 'Hydroponics Revolution',
-      image: 'https://images.unsplash.com/photo-1625246333195-78d9c3874449?q=80&w=2070&auto=format&fit=crop',
+      image: '/images/hydroponics.jpg',
       stage: 'Beta Testing',
       rating: 5,
       marketSize: '$15.77B by 2025',
@@ -21,7 +27,7 @@ const categoriesData = [
     tag: 'HealthTech',
     product: {
       name: 'ECG Smart Monitor',
-      image: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?q=80&w=2070&auto=format&fit=crop',
+      image: '/images/ecg-monitor-detail.jpg',
       stage: 'Clinical Trials',
       rating: 4,
       marketSize: '$8.3B by 2026',
@@ -34,7 +40,7 @@ const categoriesData = [
     tag: 'FinTech',
     product: {
       name: 'Decentralized Finance Hub',
-      image: 'https://images.unsplash.com/photo-1642145459314-28a15f00a7ac?q=80&w=2070&auto=format&fit=crop',
+      image: '/images/finance-hub.jpg',
       stage: 'Launched',
       rating: 5,
       marketSize: '$13.7B by 2026',
@@ -47,7 +53,7 @@ const categoriesData = [
     tag: 'GreenTech',
     product: {
         name: 'Carbon Capture Systems',
-        image: 'https://images.unsplash.com/photo-1664929388333-a3a5f59e0487?q=80&w=2070&auto=format&fit=crop',
+        image: '/images/carbon-capture.jpg',
         stage: 'Pilot Program',
         rating: 4,
         marketSize: '$15.2B by 2027',
@@ -60,7 +66,7 @@ const categoriesData = [
     tag: 'MedTech',
     product: {
         name: 'Robotic Surgical Assistants',
-        image: 'https://images.unsplash.com/photo-1581093450021-4a7360e9a1c8?q=80&w=2070&auto=format&fit=crop',
+        image: '/images/surgical-robot.jpg',
         stage: 'FDA Approved',
         rating: 5,
         marketSize: '$12.9B by 2025',
@@ -73,7 +79,7 @@ const categoriesData = [
     tag: 'EduTech',
     product: {
         name: 'AI-Powered Learning Platform',
-        image: 'https://images.unsplash.com/photo-1543269865-cbf427effbad?q=80&w=2070&auto=format&fit=crop',
+        image: '/images/ai-learning.jpg',
         stage: 'Scaling',
         rating: 4,
         marketSize: '$429B by 2027',
@@ -107,7 +113,12 @@ const CategoryProductCard: React.FC<typeof categoriesData[0]> = ({ tag, product 
             <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100">
                 <div className="grid md:grid-cols-2">
                     <div className="relative">
-                        <img src={product.image} alt={product.name} className="w-full h-full object-cover min-h-[300px]" />
+                        <img 
+                            src={product.image} 
+                            alt={product.name} 
+                            className="w-full h-full object-cover min-h-[300px]" 
+                            onError={handleImageError}
+                        />
                         <div className={`absolute top-4 left-4 ${variants.tagBg} ${variants.tagText} text-xs font-bold px-3 py-1 rounded-full`}>{product.stage}</div>
                     </div>
                     <div className="p-8 flex flex-col justify-between">

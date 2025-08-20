@@ -3,6 +3,12 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HelpCircle, CheckCircle, Briefcase, BarChart, FileCheck, BarChart3, Users, DollarSign } from 'lucide-react';
 
+// Fallback function for image loading errors
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    e.currentTarget.src = '/images/placeholder.svg';
+    console.log('Image failed to load, using placeholder');
+};
+
 
 const investorFAQs = [
   { q: 'How are startups vetted?', a: 'All startups undergo a rigorous screening process to ensure quality and potential.' },
@@ -15,21 +21,22 @@ const investorProducts = [
     {
       name: 'Deal Flow Dashboard',
       desc: 'Monitor and evaluate live startup opportunities in real time.',
-      image: 'https://images.unsplash.com/photo-1556742502-ec7c0e9f34b1?q=80&w=1974&auto=format&fit=crop',
+      image: '/assests/images/image1.jpg',
     },
     {
       name: 'Due Diligence Suite',
       desc: 'Streamline your analysis with automated document review and risk scoring.',
-      image: 'https://images.unsplash.com/photo-1516259762381-22954d7d3ad2?q=80&w=2089&auto=format&fit=crop',
+      image: '/assests/images/image2.jpg',
     },
     {
       name: 'Portfolio Analytics',
       desc: 'Track your investments and returns with advanced analytics tools.',
-      image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?q=80&w=2070&auto=format&fit=crop',
+      image: '/assests/images/image3.jpg',
     },
 ];
 
-const image2 = "https://images.unsplash.com/photo-1520412099554-612d746d5db3?q=80&w=1974&auto=format&fit=crop";
+// Use local image path instead of Unsplash URL to avoid net::ERR_BLOCKED_BY_ORB errors
+const image2 = "/assests/images/image2.jpg";
 
 export const InvestorsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -46,10 +53,11 @@ export const InvestorsPage: React.FC = () => {
   const handleFileChange = (
     e: React.ChangeEvent<HTMLInputElement>, 
     setFile: React.Dispatch<React.SetStateAction<string | null>>,
-    setType: React.Dispatch<React.SetStateAction<'video' | 'image' | null>>
+    setType: React.Dispatch<React.SetStateAction<'video' | 'image' | null>>  
   ) => {
       const file = e.target.files?.[0];
       if (file) {
+        // Create object URL for uploaded file
         const url = URL.createObjectURL(file);
         if (file.type.startsWith('image/')) {
           setFile(url);
@@ -58,16 +66,59 @@ export const InvestorsPage: React.FC = () => {
           setFile(url);
           setType('video');
         }
+      } else {
+        // If no file is selected, you can use a local asset instead
+        // This is just a fallback option
+        const localAssets = [
+          '/assests/images/image1.jpg',
+          '/assests/images/image2.jpg',
+          '/assests/images/image3.jpg',
+          '/placeholder.svg'
+        ];
+        // All assets are images, so we can simplify this logic
+        const randomAsset = localAssets[Math.floor(Math.random() * localAssets.length)];
+        setFile(randomAsset);
+        setType('image');
       }
+  };
+  
+  // Function to select local assets without file upload dialog
+  const selectLocalAsset = (
+    assetPath: string,
+    assetType: 'video' | 'image',
+    setFile: React.Dispatch<React.SetStateAction<string | null>>,
+    setType: React.Dispatch<React.SetStateAction<'video' | 'image' | null>>
+  ) => {
+    setFile(assetPath);
+    setType(assetType);
+  };
+
+  // Function to browse local assets from the assets directory
+  const browseLocalAssets = (
+    setFile: React.Dispatch<React.SetStateAction<string | null>>,
+    setType: React.Dispatch<React.SetStateAction<'video' | 'image' | null>>
+  ) => {
+    // List of available local assets
+    const localAssets = [
+      { path: '/assests/images/image1.jpg', type: 'image' },
+      { path: '/assests/images/image2.jpg', type: 'image' },
+      { path: '/assests/images/image3.jpg', type: 'image' },
+      { path: '/assests/images/Hydroponic.webp', type: 'image' }
+    ];
+    
+    // For demonstration purposes, we'll just select a random asset
+    // In a real application, you might show a modal with thumbnails for selection
+    const randomAsset = localAssets[Math.floor(Math.random() * localAssets.length)];
+    selectLocalAsset(randomAsset.path, randomAsset.type as 'video' | 'image', setFile, setType);
   };
 
 
   return (
     <>
-      <div className="pt-20"> {/* Padding to offset fixed header */}
-      <div className="w-full flex flex-col items-center bg-gradient-to-br from-blue-50 to-green-50 py-20">
-        <div className="relative group cursor-pointer mb-4 w-full max-w-4xl" onClick={() => fileInputRefTop.current?.click()}>
-            <div className="w-full aspect-video rounded-3xl shadow-2xl border-4 border-blue-200 overflow-hidden">
+      <div className="pt-20 overflow-x-hidden w-full min-h-screen" style={{maxWidth: '100vw'}}> {/* Padding to offset fixed header */}
+      <div className="w-full flex flex-col items-center bg-gradient-to-br from-blue-50 to-green-50 py-20 overflow-hidden">
+        <div className="relative group mb-4 w-full max-w-4xl">
+            <div className="w-full aspect-video rounded-3xl shadow-2xl border-4 border-blue-200 overflow-hidden cursor-pointer" onClick={() => fileInputRefTop.current?.click()}>
               {uploadedTopFile ? (
                 topFileType === 'video' ? (
                   <video src={uploadedTopFile} autoPlay loop muted playsInline className="w-full h-full object-cover group-hover:opacity-80 transition" />
@@ -75,10 +126,17 @@ export const InvestorsPage: React.FC = () => {
                   <img src={uploadedTopFile} alt="Uploaded Hero" className="w-full h-full object-cover group-hover:opacity-80 transition" />
                 )
               ) : (
-                <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?q=80&w=2070&auto=format&fit=crop" alt="Investing charts" className="w-full h-full object-cover" />
+                <img src="/assests/images/image1.jpg" alt="Investing charts" className="w-full h-full object-cover" onError={handleImageError} />
               )}
             </div>
           <input type="file" accept="video/*,image/*" ref={fileInputRefTop} style={{ display: 'none' }} onChange={(e) => handleFileChange(e, setUploadedTopFile, setTopFileType)} />
+          <div className="flex justify-center mt-2">
+            <button 
+              onClick={() => browseLocalAssets(setUploadedTopFile, setTopFileType)} 
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition">
+              Browse Local Assets
+            </button>
+          </div>
         </div>
       </div>
       
@@ -88,11 +146,11 @@ export const InvestorsPage: React.FC = () => {
         </button>
       </div>
       
-      <div className="w-full bg-white py-12 flex justify-center">
-        <div className="flex flex-col md:flex-row items-center max-w-6xl w-full gap-8 md:gap-16 px-4">
+      <div className="w-full bg-white py-12 flex justify-center overflow-hidden">
+        <div className="flex flex-col md:flex-row items-center max-w-6xl w-full gap-8 md:gap-16 px-4 mx-auto" style={{minHeight: '500px'}}>
           <div className="flex-1 flex flex-col items-center justify-center">
-             <div className="relative group cursor-pointer mb-4 w-full aspect-square max-w-lg" onClick={() => fileInputRef1.current?.click()}>
-                <div className="w-full h-full rounded-3xl shadow-2xl border-4 border-blue-200 overflow-hidden">
+             <div className="relative group mb-4 w-full aspect-square max-w-lg">
+                <div className="w-full h-full rounded-3xl shadow-2xl border-4 border-blue-200 overflow-hidden cursor-pointer" onClick={() => fileInputRef1.current?.click()}>
                   {uploadedFile1 ? (
                       fileType1 === 'video' ? (
                           <video src={uploadedFile1} autoPlay loop muted playsInline className="w-full h-full object-cover group-hover:opacity-80 transition" />
@@ -100,10 +158,17 @@ export const InvestorsPage: React.FC = () => {
                           <img src={uploadedFile1} alt="Uploaded Media 1" className="w-full h-full object-cover group-hover:opacity-80 transition"/>
                       )
                   ) : (
-                      <img src="https://images.unsplash.com/photo-1642145459314-28a15f00a7ac?q=80&w=2070&auto=format&fit=crop" alt="Finance" className="w-full h-full object-cover"/>
+                      <img src="/assests/images/image2.jpg" alt="Finance" className="w-full h-full object-cover" onError={handleImageError}/>
                   )}
                 </div>
               <input type="file" accept="video/*,image/*" ref={fileInputRef1} style={{ display: 'none' }} onChange={(e) => handleFileChange(e, setUploadedFile1, setFileType1)}/>
+              <div className="flex justify-center mt-2">
+                <button 
+                  onClick={() => browseLocalAssets(setUploadedFile1, setFileType1)} 
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition">
+                  Browse Local Assets
+                </button>
+              </div>
             </div>
           </div>
           <div className="flex-1 flex flex-col items-start justify-center px-4">
@@ -118,11 +183,11 @@ export const InvestorsPage: React.FC = () => {
         </div>
       </div>
       
-      <div className="w-full bg-white py-16 flex justify-center">
-        <div className="flex flex-col md:flex-row-reverse items-center max-w-6xl w-full gap-8 md:gap-16 px-4">
+      <div className="w-full bg-white py-16 flex justify-center overflow-hidden">
+        <div className="flex flex-col md:flex-row-reverse items-center max-w-6xl w-full gap-8 md:gap-16 px-4 mx-auto">
           <div className="flex-1 flex flex-col items-center justify-center">
-             <div className="relative group cursor-pointer mb-4 w-full aspect-square max-w-lg" onClick={() => fileInputRef2.current?.click()}>
-                <div className="w-full h-full rounded-3xl shadow-2xl border-4 border-green-200 overflow-hidden">
+             <div className="relative group mb-4 w-full aspect-square max-w-lg">
+                <div className="w-full h-full rounded-3xl shadow-2xl border-4 border-green-200 overflow-hidden cursor-pointer" onClick={() => fileInputRef2.current?.click()}>
                     {uploadedFile2 ? (
                         fileType2 === 'video' ? (
                             <video src={uploadedFile2} autoPlay loop muted playsInline className="w-full h-full object-cover group-hover:opacity-80 transition" />
@@ -134,6 +199,13 @@ export const InvestorsPage: React.FC = () => {
                     )}
                 </div>
               <input type="file" accept="video/*,image/*" ref={fileInputRef2} style={{ display: 'none' }} onChange={(e) => handleFileChange(e, setUploadedFile2, setFileType2)}/>
+              <div className="flex justify-center mt-2">
+                <button 
+                  onClick={() => browseLocalAssets(setUploadedFile2, setFileType2)} 
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition">
+                  Browse Local Assets
+                </button>
+              </div>
             </div>
           </div>
           <div className="flex-1 flex flex-col items-start justify-center px-4">
@@ -155,8 +227,8 @@ export const InvestorsPage: React.FC = () => {
         </div>
       </div>
       
-      <div className="min-h-screen bg-gradient-to-br from-green-50 to-blue-50 py-16 px-4">
-        <div className="max-w-5xl mx-auto">
+      <div className="min-h-screen bg-gradient-to-br from-green-50 to-blue-50 py-16 px-4 overflow-x-hidden">
+        <div className="max-w-5xl mx-auto w-full">
           <div className="grid md:grid-cols-2 gap-12 mb-16">
             <div className="bg-white rounded-2xl shadow-lg p-8">
               <h2 className="text-2xl font-bold text-green-700 mb-4 flex items-center gap-2"><HelpCircle className="w-6 h-6" /> Why Invest Here?</h2>

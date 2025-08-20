@@ -1,7 +1,8 @@
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Eye, EyeOff, CheckCircle, AlertTriangle, KeyRound, ArrowLeft } from 'lucide-react';
+import { Shield, Eye, EyeOff, CheckCircle, AlertTriangle, KeyRound, ArrowLeft, User } from 'lucide-react';
+import ProfileImageUpload from '../ProfileImageUpload';
 
 type ApiOptions = Omit<RequestInit, 'headers'> & {
     headers?: Record<string, string>;
@@ -18,18 +19,58 @@ const useApi = () => {
         const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
         if (token) headers.Authorization = `Bearer ${token}`;
         
-        const response = await fetch(url, { ...options, headers });
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.message || 'Request failed');
-        return data;
+        try {
+            const response = await fetch(url, { ...options, headers });
+            
+            // Check if response is OK before trying to parse JSON
+            if (!response.ok) {
+                const errorText = await response.text();
+                let errorMessage;
+                try {
+                    // Try to parse error as JSON
+                    const errorJson = JSON.parse(errorText);
+                    errorMessage = errorJson.message || `Request failed with status ${response.status}`;
+                } catch (e: unknown) {
+                    // If parsing fails, use the raw text
+                    errorMessage = errorText || `Request failed with status ${response.status}`;
+                }
+                throw new Error(errorMessage);
+            }
+            
+            // Try to parse the response as JSON
+            try {
+                const data = await response.json();
+                
+                // Validate that data is a valid object or array
+                if (data === null || (typeof data !== 'object' && !Array.isArray(data))) {
+                    console.error('Invalid JSON response format:', data);
+                    throw new Error('Invalid JSON response format from server');
+                }
+                
+                return data;
+            } catch (error: unknown) {
+                console.error('Error parsing JSON response:', error);
+                if (error instanceof Error) {
+                    throw new Error(`Invalid JSON response from server: ${error.message}`);
+                } else {
+                    throw new Error('Invalid JSON response from server');
+                }
+            }
+        } catch (error: unknown) {
+            console.error(`API request error for ${url}:`, error);
+            if (error instanceof Error) {
+                throw error;
+            } else {
+                throw new Error(`Unknown error occurred while fetching ${url}`);
+            }
+        }
     }, []);
 
     return fetchApi;
 };
 
 
-export const SettingsPage: React.FC = () => {
+const SettingsPage: React.FC = () => {
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -40,10 +81,21 @@ export const SettingsPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [profileImage, setProfileImage] = useState('');
 
     const api = useApi();
     const navigate = useNavigate();
     const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+    
+    useEffect(() => {
+        if (userInfo && userInfo.profileImage) {
+            // Remove the leading slash to ensure proper path resolution
+            const imagePath = userInfo.profileImage.startsWith('/') 
+                ? userInfo.profileImage 
+                : `/${userInfo.profileImage}`;
+            setProfileImage(imagePath);
+        }
+    }, []);
 
     const getDashboardPath = () => {
         if (!userInfo) return '/';
@@ -97,9 +149,22 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div className="bg-white rounded-2xl shadow-xl p-8">
                      <div className="flex items-start justify-between mb-6">
-                        <div>
-                            <h2 className="text-2xl font-bold text-gray-900">Account Settings</h2>
-                            <p className="text-sm text-gray-500">{userInfo.email}</p>
+                        <div className="flex items-center gap-4">
+                            <div className="w-16 h-16">
+                                <ProfileImageUpload 
+                                    currentImage={profileImage} 
+                                    onImageUpdate={(imageUrl) => {
+                                        console.log('Image updated:', imageUrl);
+                                        setProfileImage(imageUrl);
+                                    }}
+                                    className="w-full h-full"
+                                />
+                            </div>
+                            <div>
+                                <h2 className="text-2xl font-bold text-gray-900">{userInfo.name || 'Account Settings'}</h2>
+                                <p className="text-sm text-gray-500">{userInfo.email}</p>
+                                <p className="text-xs text-gray-400 mt-1">User Type: {userInfo.userType}</p>
+                            </div>
                         </div>
                         <button onClick={() => navigate(getDashboardPath())} className="flex items-center gap-2 text-sm text-indigo-600 font-semibold hover:text-indigo-800 transition-colors">
                            <ArrowLeft size={16} /> Back to Dashboard
@@ -149,3 +214,5 @@ export const SettingsPage: React.FC = () => {
         </div>
     );
 };
+
+export default SettingsPage;

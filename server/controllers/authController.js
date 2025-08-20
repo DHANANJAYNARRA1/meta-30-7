@@ -10,22 +10,8 @@ const generateToken = (id) => {
   });
 };
 
-// Unique ID generator
-const generateUniqueId = (userType) => {
-  const prefixMap = {
-    'Organization': 'ORG',
-    'Mentor': 'MTR',
-    'Investor': 'INV',
-    'Knowledge Investor': 'KINV',
-    'Finance Investor': 'FINV',
-    'Founder': 'FND',
-    'SuperAdmin': 'ADM',
-  };
-  const prefix = prefixMap[userType] || 'USR';
-  const randomPart = Math.random().toString(36).substring(2, 7).toUpperCase();
-  const timestampPart = Date.now().toString().slice(-4);
-  return `${prefix}-${randomPart}${timestampPart}`;
-};
+// Import the generateUniqueId utility
+import { generateUniqueId } from '../utils/generateUniqueId.js';
 
 // ✅ REGISTER USER
 export const registerUser = async (req, res) => {
@@ -52,7 +38,7 @@ export const registerUser = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const uniqueId = generateUniqueId(userType);
+    const uniqueId = await generateUniqueId(userType);
 
     const userData = {
       userType, name, email, contact,
@@ -86,6 +72,40 @@ export const registerUser = async (req, res) => {
     }
 
     const user = await User.create(userData);
+    
+    // Log user registration activity
+    try {
+      const UserActivity = (await import('../models/UserActivity.js')).default;
+      await UserActivity.create({
+        user: user._id,
+        activityType: 'registration',
+        details: { userType: user.userType },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent']
+      });
+    } catch (err) {
+      console.log('Could not log registration activity:', err.message);
+    }
+    
+    // Emit WebSocket event for real-time updates
+    try {
+      const websocketServer = req.app.get('websocketServer');
+      if (websocketServer) {
+        websocketServer.broadcast('user:registered', {
+          user: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            userType: user.userType,
+            status: user.status,
+            createdAt: user.createdAt
+          },
+          timestamp: new Date().toISOString()
+        }, 'userType:SuperAdmin');
+      }
+    } catch (wsError) {
+      console.error('Error sending WebSocket notification:', wsError);
+    }
 
     return res.status(201).json({
       _id: user._id,
@@ -93,7 +113,7 @@ export const registerUser = async (req, res) => {
       email: user.email,
       userType: user.userType,
       uniqueId: user.uniqueId,
-      token: generateToken(user._id),
+      token: user.generateToken(),
     });
   } catch (error) {
     console.error('❌ Registration error:', error);
@@ -113,12 +133,26 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email });
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch = await user.matchPassword(password);
     if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
-// Inside loginUser controller
-if (user.userType !== 'SuperAdmin') {
-  return res.status(403).json({ message: 'Access denied. Not a Super Admin.' });
-}
+
+    // Update user's lastActive timestamp
+    user.lastActive = Date.now();
+    await user.save();
+    
+    // Log login activity
+    try {
+      const UserActivity = (await import('../models/UserActivity.js')).default;
+      await UserActivity.create({
+        user: user._id,
+        activityType: 'login',
+        details: { method: 'email' },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent']
+      });
+    } catch (err) {
+      console.log('Could not log login activity:', err.message);
+    }
 
     return res.status(200).json({
       _id: user._id,
@@ -126,10 +160,56 @@ if (user.userType !== 'SuperAdmin') {
       email: user.email,
       userType: user.userType,
       uniqueId: user.uniqueId,
-      token: generateToken(user._id),
+      token: user.generateToken(),
+      profileImage: user.profileImage || ''
     });
   } catch (error) {
     console.error('❌ Login error:', error);
     return res.status(500).json({ message: 'Server error during login' });
+  }
+};
+
+// ✅ LOGIN ADMIN
+export const loginAdmin = async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) return res.status(400).json({ message: 'Please enter email and password' });
+
+  try {
+    const user = await User.findOne({ email, userType: 'Admin' });
+    if (!user) return res.status(404).json({ message: 'Admin not found' });
+
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
+
+    // Update Admin's lastActive timestamp
+    user.lastActive = Date.now();
+    await user.save();
+
+    // Log login activity
+    try {
+      const UserActivity = (await import('../models/UserActivity.js')).default;
+      await UserActivity.create({
+        user: user._id,
+        activityType: 'login',
+        details: { method: 'email', userType: 'Admin' },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent']
+      });
+    } catch (err) {
+      console.log('Could not log Admin login activity:', err.message);
+    }
+
+    return res.status(200).json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      userType: user.userType,
+      uniqueId: user.uniqueId,
+      token: user.generateToken(),
+      profileImage: user.profileImage || ''
+    });
+  } catch (error) {
+    console.error('❌ Admin login error:', error);
+    return res.status(500).json({ message: 'Server error during Admin login' });
   }
 };

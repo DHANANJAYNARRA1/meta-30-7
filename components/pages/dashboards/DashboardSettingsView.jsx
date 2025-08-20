@@ -1,10 +1,6 @@
-
-import React, { useState, useCallback } from 'react';
-import { Shield, Eye, EyeOff, CheckCircle, AlertTriangle, KeyRound } from 'lucide-react';
-
-type ApiOptions = Omit<RequestInit, 'headers'> & {
-    headers?: Record<string, string>;
-};
+import React, { useState, useCallback, useEffect } from 'react';
+import { Shield, Eye, EyeOff, CheckCircle, AlertTriangle, KeyRound, User } from 'lucide-react';
+import ProfileImageUpload from '../../ProfileImageUpload.jsx';
 
 const useApi = () => {
     const getAuthToken = () => {
@@ -12,22 +8,60 @@ const useApi = () => {
         return userInfo ? JSON.parse(userInfo).token : null;
     };
 
-    const fetchApi = useCallback(async (url: string, options: ApiOptions = {}) => {
+    const fetchApi = useCallback(async (url, options = {}) => {
         const token = getAuthToken();
-        const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
+        const headers = { 'Content-Type': 'application/json', ...options.headers };
         if (token) headers.Authorization = `Bearer ${token}`;
         
-        const response = await fetch(url, { ...options, headers });
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.message || 'Request failed');
-        return data;
+        try {
+            const response = await fetch(url, { ...options, headers });
+            
+            // Check if response is OK before trying to parse JSON
+            if (!response.ok) {
+                const errorText = await response.text();
+                let errorMessage;
+                try {
+                    // Try to parse error as JSON
+                    const errorJson = JSON.parse(errorText);
+                    errorMessage = errorJson.message || `Request failed with status ${response.status}`;
+                } catch (e) {
+                    // If parsing fails, use the raw text
+                    errorMessage = errorText || `Request failed with status ${response.status}`;
+                }
+                throw new Error(errorMessage);
+            }
+            
+            // Try to parse the response as JSON
+            try {
+                const data = await response.json();
+                // Validate that the parsed data is a valid object or array
+                if (data === null || (typeof data !== 'object' && !Array.isArray(data))) {
+                    console.error('Invalid JSON format received:', data);
+                    throw new Error('Invalid data format received from server');
+                }
+                return data;
+            } catch (error) {
+                console.error('Error parsing JSON response:', error);
+                if (error instanceof Error) {
+                    throw new Error(`Invalid JSON response from server: ${error.message}`);
+                } else {
+                    throw new Error('Invalid JSON response from server');
+                }
+            }
+        } catch (error) {
+            console.error(`API request error for ${url}:`, error);
+            if (error instanceof Error) {
+                throw error;
+            } else {
+                throw new Error(`Unknown error occurred while fetching ${url}`);
+            }
+        }
     }, []);
 
     return fetchApi;
 };
 
-export const DashboardSettingsView: React.FC = () => {
+export const DashboardSettingsView = () => {
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -38,11 +72,18 @@ export const DashboardSettingsView: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [profileImage, setProfileImage] = useState('');
 
     const api = useApi();
     const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+    
+    useEffect(() => {
+        if (userInfo && userInfo.profileImage) {
+            setProfileImage(`/${userInfo.profileImage}`);
+        }
+    }, [userInfo]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
         setSuccess('');
@@ -66,19 +107,38 @@ export const DashboardSettingsView: React.FC = () => {
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
-        } catch (err: any) {
+        } catch (err) {
             setError(err.message);
         } finally {
             setLoading(false);
         }
     };
 
+    const handleProfileImageUpdate = (newImagePath) => {
+        setProfileImage(newImagePath);
+    };
+
     return (
         <div className="bg-white p-6 rounded-xl shadow-lg max-w-2xl mx-auto">
             <div className="mb-6">
                 <h2 className="text-2xl font-bold text-gray-900">Account Settings</h2>
-                <p className="text-sm text-gray-500">Update your account password. Logged in as: {userInfo.email}</p>
+                <p className="text-sm text-gray-500">Update your profile and account settings</p>
             </div>
+            
+            <div className="mb-8 flex flex-col items-center">
+                <ProfileImageUpload 
+                    currentImage={profileImage || ''}
+                    onImageUpdate={handleProfileImageUpdate}
+                />
+                <div className="mt-3 text-center">
+                    <h3 className="font-semibold text-lg">{userInfo.name}</h3>
+                    <p className="text-gray-500">{userInfo.email}</p>
+                    <p className="text-sm bg-indigo-100 text-indigo-800 px-2 py-1 rounded-full inline-block mt-1">{userInfo.userType}</p>
+                </div>
+            </div>
+            
+            <div className="border-t border-gray-200 pt-6 mb-6">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Change Password</h3>
 
             <form onSubmit={handleSubmit} className="space-y-6">
                 <div>
@@ -121,5 +181,6 @@ export const DashboardSettingsView: React.FC = () => {
                 </div>
             </form>
         </div>
-    );
+    </div>
+);
 };
