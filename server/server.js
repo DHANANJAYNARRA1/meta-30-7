@@ -18,7 +18,15 @@ import externalRoutes from './routes/externalRoutes.js';
 import mediaRoutes from './routes/mediaRoutes.js';
 import contentRoutes from './routes/contentRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
+import taskRoutes from './routes/taskRoutes.js';
+import queryRoutes from './routes/queryRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import zoomRoutes from './routes/zoomRoutes.js';
+
 import initializeWebSocketServer from './services/websocketService.js';
+import User from './models/User.js';
+import bcrypt from 'bcryptjs';
+import { generateUniqueId } from './utils/generateUniqueId.js';
 
 dotenv.config();
 
@@ -32,6 +40,59 @@ const startServer = async () => {
     console.log('Attempting to connect to MongoDB...');
     await connectDB();
     console.log('✅ MongoDB connected successfully');
+
+    // Ensure a SuperAdmin exists so admin login works
+    try {
+      const existingSuperAdmin = await User.findOne({ userType: 'SuperAdmin' });
+      if (!existingSuperAdmin) {
+        const email = process.env.SUPERADMIN_EMAIL || 'superadmin@metavertex.com';
+        const plain = process.env.SUPERADMIN_PASSWORD || 'SuperAdmin123!';
+        const hashed = await bcrypt.hash(plain, 10);
+        const uniqueId = await generateUniqueId('SuperAdmin');
+        await User.create({
+          name: 'Super Admin',
+          email,
+          password: hashed,
+          userType: 'SuperAdmin',
+          contact: '0000000000',
+          uniqueId,
+          status: 'Verified'
+        });
+        console.log(`✅ Seeded SuperAdmin: ${email}`);
+      } else {
+        console.log(`ℹ️ SuperAdmin exists: ${existingSuperAdmin.email}`);
+      }
+    } catch (seedErr) {
+      console.error('SuperAdmin seed check failed:', seedErr.message);
+    }
+
+    // Ensure an Admin user exists with known credentials
+    try {
+      const adminEmail = 'admin@metavertex.com';
+      const adminPassword = 'Admin123!';
+      let existingAdmin = await User.findOne({ email: adminEmail, userType: 'Admin' });
+
+      if (!existingAdmin) {
+        const hashedPassword = await bcrypt.hash(adminPassword, 10);
+        const uniqueId = await generateUniqueId('Admin');
+
+        existingAdmin = await User.create({
+          name: 'System Admin',
+          email: adminEmail,
+          password: hashedPassword,
+          userType: 'Admin',
+          contact: '1234567890',
+          uniqueId,
+          status: 'Verified',
+          permissions: ['products', 'users', 'analytics', 'requests']
+        });
+        console.log(`✅ Seeded Admin user: ${adminEmail} with password: ${adminPassword}`);
+      } else {
+        console.log(`ℹ️ Admin user already exists: ${existingAdmin.email}`);
+      }
+    } catch (adminSeedErr) {
+      console.error('Admin seed check failed:', adminSeedErr.message);
+    }
 
     const app = express();
 
@@ -143,6 +204,20 @@ const startServer = async () => {
     app.use('/api/media', mediaRoutes);
     app.use('/api/content', contentRoutes);
     app.use('/api/analytics', analyticsRoutes);
+    app.use('/api/tasks', taskRoutes);
+    app.use('/api/queries', queryRoutes);
+    app.use('/api/notifications', notificationRoutes);
+    app.use('/api/zoom', zoomRoutes);
+    
+    // Import meeting-related routes
+    const meetingRoutes = (await import('./routes/meetingRoutes.js')).default;
+    const inviteRoutes = (await import('./routes/inviteRoutes.js')).default;
+    const publicInviteRoutes = (await import('./routes/publicInviteRoutes.js')).default;
+    
+    app.use('/api/meetings', meetingRoutes);
+    app.use('/api/invites', inviteRoutes);
+    app.use('/api/public', publicInviteRoutes);
+
 
     // ✅ Serve frontend if exists
     const rootDir = path.resolve(__dirname, '..');
@@ -167,6 +242,12 @@ const startServer = async () => {
     // Make WebSocket server available to routes and controllers
     app.set('websocketServer', websocketServer);
     app.set('io', websocketServer);
+
+    // Make io globally available for controllers
+    global.io = websocketServer.io;
+    
+    // Export WebSocket instance for use in controllers
+    global.getWebSocketInstance = () => websocketServer;
     
     // ✅ Start Server
     const PORT = process.env.PORT || 5001;
@@ -181,3 +262,6 @@ const startServer = async () => {
 };
 
 startServer();
+
+// Export WebSocket instance getter for use in controllers
+export const getWebSocketInstance = () => global.getWebSocketInstance ? global.getWebSocketInstance() : null;

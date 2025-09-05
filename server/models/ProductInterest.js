@@ -30,6 +30,69 @@ const productInterestSchema = new mongoose.Schema(
       enum: ['New', 'Contacted', 'In Progress', 'Converted', 'Declined'],
       default: 'New',
     },
+    // Query approval workflow fields
+    approvalStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected', 'sent_to_investor', 'sent_to_founder'],
+      default: 'pending',
+    },
+    // Investor-specific fields
+    primaryIntent: {
+      type: String,
+      enum: ['Equity Investment', 'Debt Funding', 'Other'],
+    },
+    otherIntent: {
+      type: String,
+    },
+    areasOfInterest: [{
+      type: String,
+      enum: ['Financials & Valuation', 'Technology & IP', 'Customer Acquisition'],
+    }],
+    // Founder-specific fields
+    topicsSelected: {
+      type: String,
+      enum: ['Investment Criteria', 'Next Steps'],
+    },
+    // Common fields
+    originalQuestion: {
+      type: String,
+    },
+    adminApprovedText: {
+      type: String,
+    },
+    rejectionReason: {
+      type: String,
+    },
+    // Approval tracking
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    approvedAt: {
+      type: Date,
+    },
+    rejectedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    rejectedAt: {
+      type: Date,
+    },
+    // Sending tracking
+    sentToInvestorBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    sentToInvestorAt: {
+      type: Date,
+    },
+    sentToFounderBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    sentToFounderAt: {
+      type: Date,
+    },
   },
   {
     timestamps: true,

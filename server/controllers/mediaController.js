@@ -1,4 +1,7 @@
-import asyncHandler from 'express-async-handler';
+// Simple async handler replacement
+const asyncHandler = (fn) => (req, res, next) => {
+  Promise.resolve(fn(req, res, next)).catch(next);
+};
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -51,9 +54,9 @@ const uploadVideo = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Please upload a video file');
   }
-  
+
   const { title, description, isPublic, tags } = req.body;
-  
+
   // Create media record
   const media = await Media.create({
     userId: req.user._id,
@@ -67,7 +70,7 @@ const uploadVideo = asyncHandler(async (req, res) => {
     isPublic: isPublic === 'true',
     tags: tags ? tags.split(',').map(tag => tag.trim()) : []
   });
-  
+
   res.status(201).json({
     _id: media._id,
     fileName: media.fileName,
@@ -76,6 +79,54 @@ const uploadVideo = asyncHandler(async (req, res) => {
     type: media.type,
     title: media.title,
     isPublic: media.isPublic
+  });
+});
+
+// @desc    Upload generic file (PDF, documents, etc.)
+// @route   POST /api/media/upload/file
+// @access  Private
+const uploadFile = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    res.status(400);
+    throw new Error('Please upload a file');
+  }
+
+  const { title, description, isPublic, tags, metadata } = req.body;
+
+  // Determine file type based on mime type
+  let fileType = 'document';
+  if (req.file.mimetype.startsWith('image/')) {
+    fileType = 'image';
+  } else if (req.file.mimetype.startsWith('video/')) {
+    fileType = 'video';
+  } else if (req.file.mimetype === 'application/pdf') {
+    fileType = 'pdf';
+  }
+
+  // Create media record
+  const media = await Media.create({
+    userId: req.user._id,
+    type: fileType,
+    fileName: req.file.filename,
+    filePath: req.file.path,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+    title: title || req.file.originalname,
+    description: description || '',
+    isPublic: isPublic === 'true',
+    tags: tags ? tags.split(',').map(tag => tag.trim()) : [],
+    metadata: metadata ? JSON.parse(metadata) : {}
+  });
+
+  res.status(201).json({
+    _id: media._id,
+    fileName: media.fileName,
+    filePath: media.filePath,
+    url: `/uploads/${req.user._id}/${req.file.filename}`,
+    type: media.type,
+    title: media.title,
+    isPublic: media.isPublic,
+    metadata: media.metadata
   });
 });
 
@@ -297,9 +348,50 @@ const getPublicMedia = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Upload document for pitch deck
+// @route   POST /api/media/upload/document
+// @access  Private
+const uploadDocument = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    res.status(400);
+    throw new Error('Please upload a document file');
+  }
+
+  const { title, description, isPublic, tags, fieldName } = req.body;
+
+  // Create media record
+  const media = await Media.create({
+    userId: req.user._id,
+    type: 'document',
+    fileName: req.file.filename,
+    filePath: req.file.path,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+    title: title || req.file.originalname,
+    description: description || '',
+    isPublic: isPublic === 'true',
+    tags: tags ? tags.split(',').map(tag => tag.trim()) : [],
+    metadata: { fieldName: fieldName || 'document' }
+  });
+
+  res.status(201).json({
+    _id: media._id,
+    fileName: media.fileName,
+    filePath: media.filePath,
+    url: `/uploads/${req.user._id}/${req.file.filename}`,
+    documentUrl: `/uploads/${req.user._id}/${req.file.filename}`,
+    type: media.type,
+    title: media.title,
+    isPublic: media.isPublic,
+    metadata: media.metadata
+  });
+});
+
 export {
   uploadImage,
   uploadVideo,
+  uploadFile,
+  uploadDocument,
   getMedia,
   getMediaById,
   updateMedia,

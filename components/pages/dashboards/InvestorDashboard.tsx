@@ -1,74 +1,119 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Settings, LogOut, Users, TrendingUp, PieChart, Star, Package, Home } from 'lucide-react';
+import { LayoutDashboard, Settings, LogOut, Users, TrendingUp, PieChart, Package, Home, User, MessageSquare, Calendar, CheckSquare, MessageCircle, Video } from 'lucide-react';
+
+import QuickMeetingButton from '../../QuickMeetingButton';
+import MeetingScheduler from '../../MeetingScheduler';
 import { DashboardSettingsView } from './DashboardSettingsView';
 import ProductDisplay from '../../ProductDisplay';
+import BrowseProducts from '../../BrowseProducts';
+import ProductDetailModal from '../../ProductDetailModal';
+import QueryForm from '../../QueryForm';
 
-interface UserData {
-  name?: string;
-  email?: string;
-  profileImage?: string;
-  [key: string]: any;
-}
+import MeetingInvitePanel from '../../MeetingInvitePanel';
+import webSocketClient from '../../../websocketClient';
 
-interface StartupData {
+interface NavItem {
   id: string;
   name: string;
-  industry: string;
-  stage: string;
-  matchScore: number;
-  logo?: string;
+  icon: React.ReactNode;
+  count?: number;
 }
-
-const useApi = () => {
-  const makeRequest = async (endpoint: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
-    try {
-      const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
-      const token = userInfo.token;
-      
-      if (!token) {
-        throw new Error('Authentication token not found');
-      }
-      
-      const response = await fetch(endpoint, {
-        ...options,
-        headers: {
-          ...options.headers || {},
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || `API request failed with status ${response.status}`);
-      }
-      
-      return await response.json();
-    } catch (error) {
-      console.error('API request error:', error);
-      throw error;
-    }
-  };
-  
-  return makeRequest;
-};
 
 const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => void }> = ({ activeView, setActiveView }) => {
   const navigate = useNavigate();
-  const handleLogout = () => {
-    localStorage.removeItem('userInfo');
-    localStorage.removeItem('openSettings');
-    navigate('/auth');
-  };
+
+  const [likedCount, setLikedCount] = useState<number>(0);
+  const [meetingsCount, setMeetingsCount] = useState<number>(0);
+  const [showMeetingModal, setShowMeetingModal] = useState(false);
   const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
 
-  const navItems = [
-    { id: 'dashboard', name: 'Dashboard', icon: <LayoutDashboard size={18} /> },
-    { id: 'startups', name: 'Startups', icon: <Star size={18} /> },
-    { id: 'portfolio', name: 'Portfolio', icon: <PieChart size={18} /> },
+  useEffect(() => {
+    const fetchCounts = async () => {
+      try {
+        const stored = localStorage.getItem('userInfo');
+        if (!stored) return;
+        const { token } = JSON.parse(stored);
+        
+        // Initialize WebSocket connection
+        if (!webSocketClient.isConnected()) {
+          try {
+            await webSocketClient.connect(token);
+            console.log('WebSocket connected for Investor dashboard');
+          } catch (wsError) {
+            console.error('WebSocket connection failed:', wsError);
+          }
+        }
+        
+        const interestsRes = await fetch('/api/product-interest/my-interests', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (interestsRes.ok) {
+          const data = await interestsRes.json();
+          const count = Array.isArray(data.interests) ? data.interests.length : 0;
+          setLikedCount(count);
+        }
+        
+        // Fetch received queries for investors
+        try {
+          const receivedRes = await fetch('/api/queries/received/investor', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (receivedRes.ok) {
+            const receivedData = await receivedRes.json();
+            const newReceived = Array.isArray(receivedData) ? receivedData.filter(q => q.status === 'new').length : 0;
+            setMeetingsCount(newReceived); // Using meetings count to show query notifications
+          }
+        } catch {}
+        
+        const meetingsRes = await fetch('/api/meetings', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (meetingsRes.ok) {
+          const meetingsData = await meetingsRes.json();
+          const upcomingMeetings = Array.isArray(meetingsData.meetings) ? meetingsData.meetings.filter((m: any) => m.status === 'scheduled').length : 0;
+          setMeetingsCount(prev => prev + upcomingMeetings);
+        }
+      } catch {}
+    };
+    
+    fetchCounts();
+    
+    // Set up WebSocket listeners for real-time updates
+    const unsubscribeQuery = webSocketClient.on('query:received', (data: any) => {
+      if (data.targetUserType === 'Investor') {
+        setMeetingsCount(prev => prev + 1);
+        // Show notification
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('New Query Received', {
+            body: data.message || 'You have received a new query',
+            icon: '/favicon.ico'
+          });
+        }
+      }
+    });
+    
+    const unsubscribeResponse = webSocketClient.on('query:response', (data: any) => {
+      // Refresh counts when response received
+      fetchCounts();
+    });
+    
+    const interval = setInterval(fetchCounts, 60000); // Reduced frequency since we have real-time updates
+    
+    return () => {
+      clearInterval(interval);
+      unsubscribeQuery();
+      unsubscribeResponse();
+    };
+  }, []);
+
+  const navItems: NavItem[] = [
+    { id: 'overview', name: 'Overview', icon: <LayoutDashboard size={18} /> },
+    { id: 'portfolio', name: 'Product', icon: <PieChart size={18} /> },
+    { id: 'zoom', name: 'Zoom Calls', icon: <Video size={18} /> },
     { id: 'network', name: 'Network', icon: <Users size={18} /> },
     { id: 'market', name: 'Market Trends', icon: <TrendingUp size={18} /> },
+
     { id: 'products', name: 'Browse Products', icon: <Package size={18} /> },
   ];
   
@@ -85,6 +130,7 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
         <h2 className="text-lg font-semibold text-white truncate">{userInfo.name || 'Investor'}</h2>
         <p className="text-xs text-gray-400">Investor #{userInfo.uniqueId || 'IV-001'}</p>
       </div>
+      
       <nav className="flex-grow p-3 space-y-1">
         {navItems.map(item => (
           <button
@@ -93,222 +139,292 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
             className={`w-full flex items-center px-3 py-2.5 text-left text-sm font-medium rounded-lg transition-colors ${activeView === item.id ? 'bg-blue-600 text-white shadow-inner' : 'hover:bg-gray-700'}`}
           >
             <span className="mr-3">{item.icon}</span> {item.name}
+            {item.id === 'products' && (
+              <span className="ml-auto inline-flex items-center justify-center text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-500 text-white">
+                {likedCount}
+              </span>
+            )}
+            {item.id === 'meetings' && item.count !== undefined && item.count > 0 && (
+              <span className="ml-auto inline-flex items-center justify-center text-xs font-semibold px-2 py-0.5 rounded-full bg-red-500 text-white">
+                {item.count > 9 ? '9+' : item.count}
+              </span>
+            )}
           </button>
         ))}
       </nav>
       <div className="p-3 border-t border-gray-700">
-        <button onClick={() => setActiveView('settings')} className={`w-full flex items-center px-3 py-2.5 text-left text-sm font-medium rounded-lg transition-colors ${activeView === 'settings' ? 'bg-blue-600 text-white' : 'hover:bg-gray-700'}`}>
+
+        <button onClick={() => setActiveView('settings')} className={`w-full flex items-center px-3 py-2.5 text-left text-sm font-medium rounded-lg transition-colors ${activeView === 'settings' ? 'bg-blue-600 text-white' : 'hover:bg-gray-700 text-gray-300'}`}>
           <Settings size={18} className="mr-3"/> Settings
         </button>
         <button onClick={() => navigate('/')} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-blue-400 hover:bg-blue-900/50">
           <Home className="mr-3" size={18}/> Home Page
         </button>
-        <button onClick={handleLogout} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-red-400 hover:bg-red-900/50">
+        <button onClick={() => { localStorage.removeItem('userInfo'); navigate('/auth'); }} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-red-400 hover:bg-red-900/50">
           <LogOut className="mr-3" size={18}/> Logout
         </button>
+      </div>
+
+    </div>
+  );
+};
+
+const OverviewPanel: React.FC = () => {
+  const [loading, setLoading] = useState(true);
+  const [totalInvestments, setTotalInvestments] = useState(0);
+  const [portfolioValue, setPortfolioValue] = useState(0);
+  const [activeLikes, setActiveLikes] = useState(0);
+  const [totalViews, setTotalViews] = useState(0);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const stored = localStorage.getItem('userInfo');
+        const parsed = stored ? JSON.parse(stored) : {};
+        const token = parsed.token || '';
+
+        const res = await fetch('/api/users/liked-products', { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok) {
+          const data = await res.json();
+          const likedCount = Array.isArray(data.likedProducts) ? data.likedProducts.length : 0;
+          setActiveLikes(likedCount);
+          setTotalInvestments(likedCount * 50000);
+          setPortfolioValue(likedCount * 75000);
+        }
+
+        const resProducts = await fetch('/api/products', { headers: { Authorization: `Bearer ${token}` } });
+        if (resProducts.ok) {
+          const data = await resProducts.json();
+          const products = Array.isArray(data.products) ? data.products : [];
+          const views = products.reduce((sum: number, p: any) => sum + (p.viewCount || 0), 0);
+          setTotalViews(views);
+        }
+      } catch {} finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  return (
+    <div className="p-6">
+      {loading && (
+        <div className="flex justify-center items-center h-24">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500" />
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div className="bg-blue-50 p-4 rounded-lg shadow">
+          <h3 className="text-lg font-semibold text-blue-800 mb-2">Total Investments</h3>
+          <p className="text-2xl font-bold text-blue-600">${(totalInvestments / 1000).toFixed(0)}K</p>
+          <p className="text-sm text-gray-500">Across {activeLikes} startups</p>
+        </div>
+        
+        <div className="bg-green-50 p-4 rounded-lg shadow">
+          <h3 className="text-lg font-semibold text-green-800 mb-2">Portfolio Value</h3>
+          <p className="text-2xl font-bold text-green-600">${(portfolioValue / 1000).toFixed(0)}K</p>
+          <p className="text-sm text-gray-500">Current valuation</p>
+        </div>
+        
+        <div className="bg-purple-50 p-4 rounded-lg shadow">
+          <h3 className="text-lg font-semibold text-purple-800 mb-2">Active Likes</h3>
+          <p className="text-2xl font-bold text-purple-600">{activeLikes}</p>
+          <p className="text-sm text-gray-500">Products liked</p>
+        </div>
+        
+        <div className="bg-amber-50 p-4 rounded-lg shadow">
+          <h3 className="text-lg font-semibold text-amber-800 mb-2">Total Views</h3>
+          <p className="text-2xl font-bold text-amber-600">{totalViews}</p>
+          <p className="text-sm text-gray-500">Market engagement</p>
+        </div>
+      </div>
+      
+      <div className="bg-white rounded-lg shadow p-5">
+        <h3 className="text-lg font-semibold text-gray-800 mb-3">Investment Dashboard</h3>
+        <ProductDisplay title="Browse Investment Opportunities" showLikes={true} showActions={true} />
       </div>
     </div>
   );
 };
 
-const MainDashboardView: React.FC = () => {
-  const api = useApi();
+// Network panel for investors
+const NetworkPanel: React.FC = () => {
+  const [founders, setFounders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [userData, setUserData] = useState<UserData | null>(null);
-  const [startups, setStartups] = useState<StartupData[]>([
-    {
-      id: '1',
-      name: 'EcoTech Solutions',
-      industry: 'CleanTech',
-      stage: 'Seed',
-      matchScore: 92
-    },
-    {
-      id: '2',
-      name: 'MediHealth AI',
-      industry: 'HealthTech',
-      stage: 'Series A',
-      matchScore: 87
-    },
-    {
-      id: '3',
-      name: 'FinEdge',
-      industry: 'FinTech',
-      stage: 'Pre-seed',
-      matchScore: 78
-    },
-    {
-      id: '4',
-      name: 'RetailVerse',
-      industry: 'E-commerce',
-      stage: 'Seed',
-      matchScore: 65
-    }
-  ]);
-  
-  const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await api('/api/users/profile');
-      setUserData(data);
 
-      // Fetch startups data from API
-      const startupsData = await api('/api/startups/matches');
-      setStartups(startupsData.startups);
-
-      setError(null);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch data');
-    } finally {
-      setLoading(false);
-    }
-  }, [api]);
-  
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-  
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-full">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+    const fetchFounders = async () => {
+      try {
+        const userInfo = localStorage.getItem('userInfo');
+        if (!userInfo) return;
+
+        const { token } = JSON.parse(userInfo);
+        const response = await fetch('/api/users?userType=Founder', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setFounders(Array.isArray(data.users) ? data.users : []);
+        }
+      } catch (error) {
+        console.error('Error fetching founders:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchFounders();
+  }, []);
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="bg-white rounded-lg shadow p-6">
+        <h3 className="text-lg font-semibold text-gray-800 mb-4">Founder Network</h3>
+        
+        {loading ? (
+          <div className="flex justify-center items-center py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500"></div>
+          </div>
+        ) : founders.length === 0 ? (
+          <div className="text-center py-8 text-gray-500">
+            <Users size={48} className="mx-auto mb-4 opacity-50" />
+            <p>No founders in network yet</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {founders.map((founder) => (
+              <div key={founder._id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition">
+                <div className="flex items-center space-x-3 mb-3">
+                  <div className="w-10 h-10 rounded-full bg-green-600 flex items-center justify-center text-white font-semibold">
+                    {founder.name ? founder.name.charAt(0).toUpperCase() : 'F'}
+                  </div>
+                  <div>
+                    <h4 className="font-medium text-gray-900">{founder.name}</h4>
+                    <p className="text-sm text-gray-500">{founder.email}</p>
+                  </div>
+                </div>
+                <p className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full inline-block">
+                  {founder.userType}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-    );
-  }
-  
-  if (error) {
-    return (
-      <div className="p-6">
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-          <p>Error: {error}</p>
-          <button 
-            onClick={fetchData}
-            className="mt-2 bg-red-200 hover:bg-red-300 text-red-800 font-bold py-1 px-4 rounded text-sm"
+    </div>
+  );
+};
+
+// Market trends panel
+const MarketPanel: React.FC = () => {
+  const [trends, setTrends] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Mock market trends data
+  useEffect(() => {
+    setTrends([
+      {
+        id: 1,
+        sector: 'FinTech',
+        growth: '+15.2%',
+        investment: '$2.4B',
+        trend: 'up'
+      },
+      {
+        id: 2,
+        sector: 'HealthTech',
+        growth: '+12.8%',
+        investment: '$1.8B',
+        trend: 'up'
+      },
+      {
+        id: 3,
+        sector: 'EdTech',
+        growth: '-3.1%',
+        investment: '$890M',
+        trend: 'down'
+      }
+    ]);
+  }, []);
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="bg-white rounded-lg shadow p-6">
+        <h3 className="text-lg font-semibold text-gray-800 mb-4">Market Trends</h3>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {trends.map((trend) => (
+            <div key={trend.id} className="border border-gray-200 rounded-lg p-4">
+              <div className="flex justify-between items-center mb-2">
+                <h4 className="font-medium text-gray-900">{trend.sector}</h4>
+                <TrendingUp className={`w-5 h-5 ${trend.trend === 'up' ? 'text-green-500' : 'text-red-500'}`} />
+              </div>
+              <div className="space-y-1">
+                <p className={`text-sm font-medium ${trend.trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
+                  {trend.growth}
+                </p>
+                <p className="text-sm text-gray-600">{trend.investment} invested</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Meetings panel for investors with real-time Zoom integration
+const MeetingsPanel: React.FC<{ setShowMeetings: (show: boolean) => void }> = ({ setShowMeetings }) => {
+  return (
+    <div className="p-6 space-y-6">
+      <div className="bg-white rounded-lg shadow p-6">
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-lg font-semibold text-gray-800">Zoom Meetings</h3>
+          <button
+            onClick={() => setShowMeetings(true)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
           >
-            Retry
+            <Video size={16} />
+            Schedule Meeting
           </button>
         </div>
+        <p className="text-gray-600">Schedule meetings with founders and manage your meeting calendar.</p>
       </div>
-    );
-  }
-  
+    </div>
+  );
+};
+
+const ProductPanel: React.FC<{ setShowQueryForm: (show: boolean) => void }> = ({ setShowQueryForm }) => {
   return (
-    <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-800" id="investor-welcome-greeting">
-          Welcome back, {userData?.name || 'Investor'}! <span className="text-blue-600">#{userData?.uniqueId || 'IV-001'}</span>
-        </h1>
-        <p className="text-gray-600">Your investor dashboard is ready for you.</p>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="bg-blue-50 p-4 rounded-lg shadow">
-          <h3 className="text-lg font-semibold text-blue-800 mb-2">Portfolio Overview</h3>
-          <p className="text-2xl font-bold text-blue-600">5</p>
-          <p className="text-sm text-gray-500">Active investments</p>
-        </div>
-        
-        <div className="bg-green-50 p-4 rounded-lg shadow">
-          <h3 className="text-lg font-semibold text-green-800 mb-2">Available for Investment</h3>
-          <p className="text-2xl font-bold text-green-600">$250K</p>
-          <p className="text-sm text-gray-500">Current allocation</p>
-        </div>
-        
-        <div className="bg-purple-50 p-4 rounded-lg shadow">
-          <h3 className="text-lg font-semibold text-purple-800 mb-2">Startup Matches</h3>
-          <p className="text-2xl font-bold text-purple-600">{startups.length}</p>
-          <p className="text-sm text-gray-500">New potential matches</p>
-        </div>
-      </div>
-      
-      <div className="mb-8">
-        <h2 className="text-xl font-semibold text-gray-800 mb-4">Startup Matches</h2>
-        <div className="border rounded-lg overflow-hidden">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Startup</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Industry</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stage</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Match Score</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {startups.map(startup => (
-                <tr key={startup.id}>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
-                      <div className="flex-shrink-0 h-10 w-10 bg-gray-200 rounded-full flex items-center justify-center">
-                        {startup.logo ? (
-                          <img src={`/${startup.logo}`} alt={startup.name} className="h-10 w-10 rounded-full" />
-                        ) : (
-                          <span className="text-gray-500 font-medium">{startup.name.charAt(0)}</span>
-                        )}
-                      </div>
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">{startup.name}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{startup.industry}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{startup.stage}</td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
-                      <div className="w-full bg-gray-200 rounded-full h-2.5 mr-2 max-w-[100px]">
-                        <div 
-                          className={`h-2.5 rounded-full ${startup.matchScore > 85 ? 'bg-green-500' : startup.matchScore > 70 ? 'bg-yellow-500' : 'bg-orange-500'}`} 
-                          style={{ width: `${startup.matchScore}%` }}
-                        ></div>
-                      </div>
-                      <span className="text-sm font-medium">{startup.matchScore}%</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button className="text-blue-600 hover:text-blue-900 mr-3">View</button>
-                    <button className="text-green-600 hover:text-green-900">Connect</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white p-4 rounded-lg shadow">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Upcoming Events</h3>
-          <ul className="space-y-3">
-            <li className="border-l-4 border-blue-500 pl-3 py-2">
-              <p className="font-medium">Startup Pitch Night</p>
-              <p className="text-sm text-gray-500">June 15, 2023 • Virtual</p>
-            </li>
-            <li className="border-l-4 border-green-500 pl-3 py-2">
-              <p className="font-medium">Investor Roundtable</p>
-              <p className="text-sm text-gray-500">June 22, 2023 • New York</p>
-            </li>
-            <li className="border-l-4 border-purple-500 pl-3 py-2">
-              <p className="font-medium">Tech Founders Meetup</p>
-              <p className="text-sm text-gray-500">July 5, 2023 • San Francisco</p>
-            </li>
-          </ul>
-        </div>
-        
-        <div className="bg-white p-4 rounded-lg shadow">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Investment Insights</h3>
-          <div className="space-y-4">
-            <div>
-              <h4 className="font-medium text-gray-800">AI & Machine Learning</h4>
-              <p className="text-sm text-gray-600 mt-1">Sector growth up 32% YoY with increasing early-stage opportunities.</p>
+    <div className="p-6 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <div className="bg-white rounded-lg shadow p-5">
+            <h3 className="text-lg font-semibold text-gray-800 mb-3">Product Overview</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <h4 className="text-sm font-semibold text-blue-800 mb-2">Total Investments</h4>
+                <p className="text-2xl font-bold text-blue-600">5</p>
+                <p className="text-sm text-gray-600">Active portfolio companies</p>
+              </div>
+              <div className="bg-green-50 p-4 rounded-lg">
+                <h4 className="text-sm font-semibold text-green-800 mb-2">Portfolio Value</h4>
+                <p className="text-2xl font-bold text-green-600">$2.5M</p>
+                <p className="text-sm text-gray-600">Total invested amount</p>
+              </div>
             </div>
-            <div>
-              <h4 className="font-medium text-gray-800">Sustainable Energy</h4>
-              <p className="text-sm text-gray-600 mt-1">New policy incentives creating favorable investment climate.</p>
-            </div>
-            <div>
-              <h4 className="font-medium text-gray-800">Digital Health</h4>
-              <p className="text-sm text-gray-600 mt-1">Post-pandemic adoption rates stabilizing with focus on integration.</p>
-            </div>
+          </div>
+        </div>
+        <div className="lg:col-span-1">
+          <div className="bg-white rounded-lg shadow p-4">
+            <h3 className="text-lg font-semibold text-gray-800 mb-3">Quick Actions</h3>
+            <button
+              onClick={() => setShowQueryForm(true)}
+              className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Submit Query
+            </button>
           </div>
         </div>
       </div>
@@ -318,8 +434,13 @@ const MainDashboardView: React.FC = () => {
 
 export const InvestorDashboard: React.FC = () => {
   const [activeView, setActiveView] = useState(() => {
-    return localStorage.getItem('openSettings') === 'true' ? 'settings' : 'dashboard';
+    return localStorage.getItem('openSettings') === 'true' ? 'settings' : 'overview';
   });
+  
+  const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [showProductDetail, setShowProductDetail] = useState(false);
+  const [showQueryForm, setShowQueryForm] = useState(false);
+
   
   useEffect(() => {
     if (activeView === 'settings') {
@@ -328,19 +449,29 @@ export const InvestorDashboard: React.FC = () => {
       localStorage.removeItem('openSettings');
     }
   }, [activeView]);
+
+  const handleViewDetail = (product: any) => {
+    setSelectedProduct(product);
+    setShowProductDetail(true);
+  };
+
+  const handleSubmitQuery = (productId: string) => {
+    setShowProductDetail(false);
+    setShowQueryForm(true);
+  };
+
+
   
   return (
     <div className="flex h-screen bg-gray-100 overflow-hidden w-full">
-      <div className="sticky top-0 h-screen flex-shrink-0">
-        <Sidebar activeView={activeView} setActiveView={setActiveView} />
-      </div>
+      <Sidebar activeView={activeView} setActiveView={setActiveView} />
       <div className="flex-1 flex flex-col overflow-hidden">
         <header className="bg-white shadow-sm z-10 flex-shrink-0">
           <div className="px-6 py-4">
             <h1 className="text-2xl font-bold text-gray-900">
-              {activeView === 'dashboard' && 'Dashboard'}
-              {activeView === 'startups' && 'Startups'}
-              {activeView === 'portfolio' && 'Portfolio'}
+              {activeView === 'overview' && 'Overview'}
+              {activeView === 'portfolio' && 'Product'}
+              {activeView === 'zoom' && 'Zoom Calls'}
               {activeView === 'network' && 'Network'}
               {activeView === 'market' && 'Market Trends'}
               {activeView === 'products' && 'Browse Products'}
@@ -351,16 +482,25 @@ export const InvestorDashboard: React.FC = () => {
         <main className="flex-1 overflow-y-auto bg-gray-50 overflow-x-hidden">
           {activeView === 'settings' ? (
             <DashboardSettingsView />
-          ) : activeView === 'dashboard' ? (
-            <MainDashboardView />
+          ) : activeView === 'overview' ? (
+            <OverviewPanel />
+          ) : activeView === 'portfolio' ? (
+            <ProductPanel setShowQueryForm={setShowQueryForm} />
           ) : activeView === 'products' ? (
             <div className="p-6">
-              <ProductDisplay 
-                title="Browse Products" 
-                showLikes={true} 
-                showActions={true}
+              <BrowseProducts
+                userType="Investor"
+                onViewDetail={handleViewDetail}
               />
             </div>
+          ) : activeView === 'zoom' ? (
+            <div className="p-6">
+              <MeetingScheduler userType="Investor" />
+            </div>
+          ) : activeView === 'network' ? (
+            <NetworkPanel />
+          ) : activeView === 'market' ? (
+            <MarketPanel />
           ) : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center p-6 max-w-sm mx-auto">
@@ -371,6 +511,27 @@ export const InvestorDashboard: React.FC = () => {
           )}
         </main>
       </div>
+
+      {showProductDetail && selectedProduct && (
+        <ProductDetailModal
+          product={selectedProduct}
+          isOpen={showProductDetail}
+          onClose={() => setShowProductDetail(false)}
+          onSubmitQuery={handleSubmitQuery}
+        />
+      )}
+
+      {showQueryForm && (
+        <QueryForm
+          productId={selectedProduct?._id}
+          productName={selectedProduct?.pitchDeck?.startupName || selectedProduct?.name || 'Investment Opportunity'}
+          productDomain={selectedProduct?.category || 'Business'}
+          onSubmit={() => Promise.resolve()}
+          onCancel={() => setShowQueryForm(false)}
+        />
+      )}
+
+
     </div>
   );
 };

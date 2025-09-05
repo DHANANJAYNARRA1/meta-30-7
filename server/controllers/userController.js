@@ -100,11 +100,16 @@ export const createAdmin = async (req, res) => {
         const { generateUniqueId } = await import('../utils/generateUniqueId.js');
         const uniqueId = await generateUniqueId('Admin');
         console.log('Generated uniqueId:', uniqueId);
-        
+
+        // Hash the password before creating admin
+        console.log('Hashing password');
+        const hashedPassword = await bcrypt.hash(password, 10);
+        console.log('Password hashed successfully');
+
         const adminData = {
             name,
             email,
-            password,
+            password: hashedPassword,
             userType: 'Admin',
             uniqueId,
             permissions: permissions || [],
@@ -548,6 +553,99 @@ export const getUserProfile = async (req, res) => {
         res.json(user);
     } catch (error) {
         console.error('Error fetching user profile:', error);
+        res.status(500).json({ message: 'Server Error', error: error.message });
+    }
+};
+
+// @desc    Get basic user stats
+// @route   GET /api/users/stats
+// @access  Public (read-only)
+export const getUserStats = async (req, res) => {
+    try {
+        const [
+            totalFounders,
+            totalInvestorsDirect,
+            totalKnowledgeInvestors,
+            totalFinanceInvestors,
+            totalUsers
+        ] = await Promise.all([
+            User.countDocuments({ userType: 'Founder' }),
+            User.countDocuments({ userType: 'Investor' }),
+            User.countDocuments({ userType: 'Knowledge Investor' }),
+            User.countDocuments({ userType: 'Finance Investor' }),
+            User.countDocuments({})
+        ]);
+
+        const totalInvestors = totalInvestorsDirect + totalKnowledgeInvestors + totalFinanceInvestors;
+
+        // Define active users as those active within the last 24 hours
+        const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const activeUsers = await User.countDocuments({ lastActive: { $gte: dayAgo } });
+
+        return res.json({
+            totalFounders,
+            totalInvestors,
+            activeUsers,
+            totalUsers
+        });
+    } catch (error) {
+        console.error('Error fetching user stats:', error);
+        return res.status(500).json({ message: 'Server Error', error: error.message });
+    }
+};
+
+// @desc    Get user's liked products
+// @route   GET /api/users/liked-products
+// @access  Private
+export const getLikedProducts = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).populate('likedProducts');
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        
+        res.json({ likedProducts: user.likedProducts.map(product => product._id) });
+    } catch (error) {
+        console.error('Error fetching liked products:', error);
+        res.status(500).json({ message: 'Server Error', error: error.message });
+    }
+};
+
+// @desc    Get user by ID
+// @route   GET /api/users/:id
+// @access  Private
+export const getUserById = async (req, res) => {
+    try {
+        const user = await User.findById(req.params.id).select('-password');
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        
+        // Only return public profile information
+        const publicProfile = {
+            _id: user._id,
+            name: user.name,
+            email: user.email,
+            userType: user.userType,
+            profileImage: user.profileImage,
+            categories: user.categories || [],
+            interests: user.interests || [],
+            industryFocus: user.industryFocus,
+            fundingStage: user.fundingStage,
+            investmentRange: user.investmentRange,
+            location: user.location,
+            bio: user.bio,
+            company: user.company,
+            website: user.website,
+            linkedIn: user.linkedIn,
+            experience: user.experience,
+            portfolioCompanies: user.portfolioCompanies || [],
+            createdAt: user.createdAt
+        };
+        
+        res.json(publicProfile);
+    } catch (error) {
+        console.error('Error fetching user by ID:', error);
         res.status(500).json({ message: 'Server Error', error: error.message });
     }
 };

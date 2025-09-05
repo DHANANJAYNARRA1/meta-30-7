@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from '../models/User.js';
 import bcrypt from 'bcryptjs';
+import { generateUniqueId } from '../utils/generateUniqueId.js';
 
 dotenv.config();
 
@@ -13,20 +14,6 @@ const connectDB = async () => {
     console.error('❌ MongoDB connection failed:', error);
     process.exit(1);
   }
-};
-
-const generateUniqueId = (userType) => {
-  const prefixes = {
-    Founder: 'FND',
-    Admin: 'ADM',
-    SuperAdmin: 'SUP',
-    Doctor: 'DOC',
-    Patient: 'PAT',
-    User: 'USR',
-  };
-  const prefix = prefixes[userType] || 'USR';
-  const randomNum = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}${Date.now()}${randomNum}`;
 };
 
 const createSuperAdmin = async () => {

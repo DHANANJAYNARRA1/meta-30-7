@@ -1,7 +1,9 @@
 
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { HelpCircle, CheckCircle, Briefcase, BarChart, FileCheck, BarChart3, Users, DollarSign } from 'lucide-react';
+import { HelpCircle, CheckCircle, Briefcase, BarChart, FileCheck, BarChart3, Users, DollarSign, Video } from 'lucide-react';
+import QuerySidebar from '../QuerySidebar';
+import MeetingSidebar from '../MeetingSidebar';
 
 // Fallback function for image loading errors
 const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -46,6 +48,7 @@ export const InvestorsPage: React.FC = () => {
   const [fileType1, setFileType1] = useState<'video' | 'image' | null>(null);
   const [uploadedFile2, setUploadedFile2] = useState<string | null>(null);
   const [fileType2, setFileType2] = useState<'video' | 'image' | null>(null);
+  const [showMeetings, setShowMeetings] = useState(false);
   const fileInputRefTop = useRef<HTMLInputElement | null>(null);
   const fileInputRef1 = useRef<HTMLInputElement | null>(null);
   const fileInputRef2 = useRef<HTMLInputElement | null>(null);
@@ -310,9 +313,12 @@ export const InvestorsPage: React.FC = () => {
           <div className="text-center mt-12">
             <button onClick={() => navigate('/auth')} className="px-10 py-4 bg-gradient-to-r from-green-600 to-blue-600 text-white font-bold rounded-xl text-xl md:text-2xl shadow-lg hover:from-blue-600 hover:to-green-600 transition">Sign Up & Start Investing</button>
           </div>
+
+      
         </div>
       </div>
     </div>
+    <MeetingSidebar isOpen={showMeetings} onClose={() => setShowMeetings(false)} />
     </>
   );
 };

@@ -4,7 +4,10 @@ import {
   getGeocode,
   getWeather,
   createPaymentIntent,
-  confirmPaymentIntent
+  confirmPaymentIntent,
+  createZoomMeeting,
+  inviteToZoomMeeting,
+  getMarketTrends
 } from '../controllers/externalController.js';
 
 const router = express.Router();
@@ -28,5 +31,14 @@ router.post('/payment/create-intent', protect, createPaymentIntent);
 // @desc    Confirm a payment intent
 // @access  Private
 router.post('/payment/confirm/:id', protect, confirmPaymentIntent);
+
+// @route   GET /api/external/market-trends
+// @desc    Get market trends data
+// @access  Private
+router.get('/market-trends', protect, getMarketTrends);
+
+// Zoom routes (mock, real-time via websockets)
+router.post('/zoom/create', protect, createZoomMeeting);
+router.post('/zoom/invite', protect, inviteToZoomMeeting);
 
 export default router;

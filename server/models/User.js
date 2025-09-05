@@ -39,6 +39,29 @@ const userSchema = new mongoose.Schema({
   productCategory: { type: String },
   fundingRangeNeeded: { type: String },
   incubationStatus: { type: String },
+  
+  // Categories and interests for all users
+  categories: [{
+    type: String,
+    enum: ['Agritech', 'Healthtech', 'Fintech', 'Greentech', 'Hardware', 'Medtech', 'Edutech', 'Software', 'Other']
+  }],
+  interests: [{
+    type: String,
+    enum: ['Equity Investment', 'Debt Funding', 'Mentorship', 'Partnership', 'Technology', 'Market Analysis', 'Other']
+  }],
+  
+  // Profile visibility and matching
+  profileVisibility: {
+    type: String,
+    enum: ['Public', 'Private', 'Connections Only'],
+    default: 'Public'
+  },
+  
+  // Liked products for tracking interests
+  likedProducts: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product'
+  }],
 });
 
 userSchema.methods.matchPassword = async function (enteredPassword) {

@@ -88,6 +88,12 @@ select:-webkit-autofill:focus {
   scrollbar-width: none;
 }
 
+/* Stabilize dashboard scroll to prevent layout shift/flicker on mount */
+.stable-scroll {
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain;
+}
+
 
 /* Styles for new statistics section */
 .stat-card {

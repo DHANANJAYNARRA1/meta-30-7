@@ -5,7 +5,11 @@ import {
   getAllProductInterests,
   updateProductInterestStatus,
   getProductInterestStats,
-  deleteProductInterest
+  deleteProductInterest,
+  approveProductInterest,
+  rejectProductInterest,
+  sendToInvestor,
+  sendToFounder
 } from '../controllers/productInterestController.js';
 import { protect, admin, superAdmin } from '../middleware/authMiddleware.js';
 
@@ -27,5 +31,11 @@ router.put('/:id', protect, admin, updateProductInterestStatus);
 // Routes for superadmin only
 router.get('/', protect, superAdmin, getAllProductInterests);
 router.get('/stats', protect, superAdmin, getProductInterestStats);
+
+// Query approval workflow routes (SuperAdmin only)
+router.put('/:id/approve', protect, superAdmin, approveProductInterest);
+router.put('/:id/reject', protect, superAdmin, rejectProductInterest);
+router.post('/:id/send-to-investor', protect, superAdmin, sendToInvestor);
+router.post('/:id/send-to-founder', protect, superAdmin, sendToFounder);
 
 export default router;

@@ -1,72 +1,52 @@
 import mongoose from 'mongoose';
 
-const notificationSchema = new mongoose.Schema(
-  {
-    recipient: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true
-    },
-    sender: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      default: null
-    },
-    type: {
-      type: String,
-      enum: [
-        'message',
-        'product_interest',
-        'comment',
-        'system',
-        'status_update',
-        'mention',
-        'like',
-        'follow',
-        'other'
-      ],
-      required: true
-    },
-    title: {
-      type: String,
-      required: true
-    },
-    message: {
-      type: String,
-      required: true
-    },
-    read: {
-      type: Boolean,
-      default: false
-    },
-    data: {
-      type: mongoose.Schema.Types.Mixed,
-      default: {}
-    },
-    link: {
-      type: String,
-      default: ''
-    },
-    priority: {
-      type: String,
-      enum: ['low', 'normal', 'high', 'urgent'],
-      default: 'normal'
-    },
-    expiresAt: {
-      type: Date,
-      default: null
-    }
+const notificationSchema = new mongoose.Schema({
+  recipient: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
   },
-  {
-    timestamps: true
+  sender: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  type: {
+    type: String,
+    enum: ['like', 'view', 'query', 'interest', 'product_added', 'profile_view'],
+    required: true
+  },
+  message: {
+    type: String,
+    required: true
+  },
+  product: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product',
+    required: false
+  },
+  query: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Query',
+    required: false
+  },
+  isRead: {
+    type: Boolean,
+    default: false
+  },
+  metadata: {
+    type: Map,
+    of: mongoose.Schema.Types.Mixed,
+    default: new Map()
   }
-);
+}, {
+  timestamps: true
+});
 
-// Indexes for faster queries
-notificationSchema.index({ recipient: 1, read: 1 });
+// Index for faster queries
 notificationSchema.index({ recipient: 1, createdAt: -1 });
-notificationSchema.index({ recipient: 1, type: 1 });
-notificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+notificationSchema.index({ recipient: 1, isRead: 1 });
+notificationSchema.index({ type: 1 });
 
 const Notification = mongoose.model('Notification', notificationSchema);
 

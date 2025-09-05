@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LayoutDashboard, BookOpen, Lightbulb, BarChart2, Settings, LogOut, Search, Clock, Calendar, GraduationCap, RefreshCw, Package } from 'lucide-react';
+import { LayoutDashboard, BookOpen, Lightbulb, BarChart2, Settings, LogOut, Search, Clock, Calendar, GraduationCap, RefreshCw, Package, Home, Video } from 'lucide-react';
 import { DashboardSettingsView } from './DashboardSettingsView';
 import ProductDisplay from '../../ProductDisplay';
+import { HomePage } from '../HomePage';
+import MeetingManagement from '../../MeetingManagement';
 
 const useApi = () => {
     const makeRequest = async (endpoint: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
@@ -51,6 +53,7 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
         { id: 'dashboard', name: 'Dashboard', icon: <LayoutDashboard size={18} /> },
         { id: 'knowledge-sharing', name: 'Knowledge Sharing', icon: <BookOpen size={18} /> },
         { id: 'mentorship', name: 'Mentorship', icon: <GraduationCap size={18} /> },
+        { id: 'meetings', name: 'Meetings', icon: <Video size={18} /> },
         { id: 'insights', name: 'Insights', icon: <Lightbulb size={18} /> },
         { id: 'analytics', name: 'Analytics', icon: <BarChart2 size={18} /> },
         { id: 'products', name: 'Browse Products', icon: <Package size={18} /> },
@@ -84,8 +87,8 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
                 <button onClick={() => setActiveView('settings')} className={`w-full flex items-center px-3 py-2.5 text-left text-sm font-medium rounded-lg transition-colors ${activeView === 'settings' ? 'bg-purple-600 text-white' : 'hover:bg-gray-700'}`}>
                     <Settings size={18} className="mr-3"/> Settings
                 </button>
-                <button onClick={() => navigate('/')} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors hover:bg-gray-700">
-                    <LogOut className="mr-3 rotate-180" size={18}/> Home Page
+                <button onClick={() => navigate('/')} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-blue-400 hover:bg-blue-900/50">
+                    <Home className="mr-3" size={18}/> Home Page
                 </button>
                 <button onClick={handleLogout} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-red-400 hover:bg-red-900/50">
                     <LogOut className="mr-3" size={18}/> Logout
@@ -109,7 +112,13 @@ const MainDashboardView: React.FC = () => {
 
     // Initial empty state - will be populated with real data only
 
-    const fetchKnowledgeData = useCallback(async () => {
+    const [isRefreshing, setIsRefreshing] = useState(false);
+
+    const fetchKnowledgeData = useCallback(async (forceRefresh = false) => {
+        // Prevent multiple simultaneous calls
+        if (isRefreshing && !forceRefresh) return;
+
+        setIsRefreshing(true);
         setLoading(true);
         setError(null);
         try {
@@ -120,9 +129,9 @@ const MainDashboardView: React.FC = () => {
                     'Cache-Control': 'no-cache'
                 }
             });
-            
+
             console.log('Knowledge Investor API response:', response);
-            
+
             if (response && response.data) {
                 setStats(response.data);
             } else {
@@ -135,8 +144,9 @@ const MainDashboardView: React.FC = () => {
             // Keep previous stats if available instead of using mock data
         } finally {
             setLoading(false);
+            setIsRefreshing(false);
         }
-    }, [api]);
+    }, [api, isRefreshing]);
 
     const handleRefresh = () => {
         fetchKnowledgeData();
@@ -145,11 +155,11 @@ const MainDashboardView: React.FC = () => {
     useEffect(() => {
         // Initial data fetch
         fetchKnowledgeData();
-        
-        // Set up auto-refresh interval
-        const intervalId = window.setInterval(() => fetchKnowledgeData(), 30000); // refresh every 30 seconds
+
+        // Set up auto-refresh interval - increased to 5 minutes to reduce shaking
+        const intervalId = window.setInterval(() => fetchKnowledgeData(), 300000); // refresh every 5 minutes
         setRefreshInterval(intervalId);
-        
+
         return () => {
             if (refreshInterval) {
                 window.clearInterval(refreshInterval);
@@ -741,6 +751,7 @@ const AnalyticsView: React.FC = () => {
 
 export const KnowledgeInvestorDashboard: React.FC = () => {
     const [activeView, setActiveView] = useState('dashboard');
+    const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
 
     useEffect(() => {
         const openSettings = localStorage.getItem('openSettings');
@@ -755,6 +766,7 @@ export const KnowledgeInvestorDashboard: React.FC = () => {
             case 'settings': return <DashboardSettingsView />;
             case 'knowledge-sharing': return <KnowledgeSharingView />;
             case 'mentorship': return <MentorshipView />;
+            case 'meetings': return <MeetingManagement userInfo={userInfo} />;
             case 'insights': return <InsightsView />;
             case 'analytics': return <AnalyticsView />;
             case 'products': return (

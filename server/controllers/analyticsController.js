@@ -115,6 +115,29 @@ export const getSuperAdminAnalytics = async (req, res) => {
       { $sort: { totalInterests: -1 } }
     ]);
 
+    // Get likes by user type (for the pie chart)
+    const likesByUserType = await ProductInterest.aggregate([
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'user',
+          foreignField: '_id',
+          as: 'userInfo'
+        }
+      },
+      {
+        $unwind: '$userInfo'
+      },
+      {
+        $group: {
+          _id: '$userInfo.userType',
+          count: { $sum: 1 },
+          users: { $push: { userId: '$user', userName: '$userInfo.name' } }
+        }
+      },
+      { $sort: { count: -1 } }
+    ]);
+
     // Get platform reach analytics (how users are reaching products)
     const platformReach = await ProductInterest.aggregate([
       {
@@ -143,6 +166,7 @@ export const getSuperAdminAnalytics = async (req, res) => {
         monthlyActivity,
         productsByUserType,
         productLikes,
+        likesByUserType,
         activityBreakdown,
         userActivityBreakdown,
         platformReach,

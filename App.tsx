@@ -1,7 +1,7 @@
 import React from 'react';
 import { HashRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { Header } from './components/Header';
-import { Footer } from './components/Footer';
+import Footer from './components/Footer';
 import { HomePage } from './components/pages/HomePage';
 import { FoundersPage } from './components/pages/FoundersPage';
 import { InvestorsPage } from './components/pages/InvestorsPage';
@@ -16,6 +16,10 @@ import { OrganizationDashboard } from './components/pages/dashboards/Organizatio
 import { AdminDashboard } from './components/pages/dashboards/AdminDashboard.tsx';
 import { SuperAdminDashboard } from './components/pages/dashboards/SuperAdminDashboard.tsx';
 import SettingsPage from './components/pages/SettingsPage';
+import MeetingJoinPage from './components/MeetingJoinPage';
+import MeetingRoom from './components/MeetingRoom';
+import MeetingNotifications from './components/MeetingNotifications';
+import EmailInviteChecker from './components/EmailInviteChecker';
 
 import { ProtectedRoute } from './components/ProtectedRoute';
 
@@ -31,11 +35,19 @@ const AppContent = () => {
       <main className="flex-grow">
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/founders" element={<FoundersPage />} />
+
+                    <Route path="/founders" element={<FoundersPage />} />
           <Route path="/investors" element={<InvestorsPage />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/super-admin-login" element={<SuperAdminLoginPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/meeting/:roomId" element={<MeetingJoinPage />} />
+          <Route path="/meeting-room/:meetingId" element={<MeetingRoom />} />
+          <Route path="/check-invites" element={
+            <div className="min-h-screen bg-gray-100 flex items-center justify-center py-12">
+              <EmailInviteChecker />
+            </div>
+          } />
 
           {/* Dashboards */}
           <Route
@@ -108,6 +120,7 @@ const AppContent = () => {
         </Routes>
       </main>
       {!hideHeaderFooter && <Footer />}
+      <MeetingNotifications />
     </div>
   );
 };

@@ -35,6 +35,14 @@ export default defineConfig(({ mode }) => {
         port: 5173, // Force Vite to use port 5173
         strictPort: true, // Don't try another port if 5173 is in use
         host: true, // Expose to all network interfaces
+        hmr: {
+          protocol: 'ws',
+          clientPort: 5173,
+          timeout: 30000,
+        },
+        watch: {
+          usePolling: false,
+        },
         proxy: {
           '/api': {
             target: 'http://localhost:5001',

@@ -15,10 +15,10 @@ router.post('/log', protect, logActivity);
 // Get activity for a specific user - accessible to admins and super admins
 router.get('/user/:userId', protect, admin, getUserActivity);
 
-// Get all activity with filtering - accessible to super admin only
-router.get('/', protect, superAdmin, getAllActivity);
+// Get all activity with filtering - accessible to admin and super admin
+router.get('/', protect, admin, getAllActivity);
 
-// Get activity statistics - accessible to super admin only
-router.get('/stats', protect, superAdmin, getActivityStats);
+// Get activity statistics - accessible to admin and super admin
+router.get('/stats', protect, admin, getActivityStats);
 
 export default router;

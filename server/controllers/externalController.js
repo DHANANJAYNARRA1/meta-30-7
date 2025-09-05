@@ -4,6 +4,7 @@ import axios from 'axios';
 const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY || 'YOUR_GOOGLE_MAPS_API_KEY';
 const WEATHER_API_KEY = process.env.WEATHER_API_KEY || 'YOUR_WEATHER_API_KEY';
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || 'YOUR_STRIPE_SECRET_KEY';
+const MARKET_TRENDS_API_KEY = process.env.MARKET_TRENDS_API_KEY || 'd2qnropr01qn21mkbsi0d2qnropr01qn21mkbsig';
 
 /**
  * @desc    Get geocode data from Google Maps API
@@ -188,9 +189,101 @@ const confirmPaymentIntent = async (req, res) => {
   }
 };
 
+// --- Zoom endpoints (mock) ---
+const createZoomMeeting = async (req, res) => {
+  const { topic } = req.body;
+  // Mock Zoom meeting creation
+  const meeting = {
+    id: 'zoom_' + Math.random().toString(36).substring(2,10),
+    topic: topic || 'Meeting',
+    join_url: `https://zoom.us/j/${Math.floor(100000000 + Math.random()*900000000)}`
+  };
+  res.json(meeting);
+};
+
+const inviteToZoomMeeting = async (req, res) => {
+  try {
+    const { join_url, roles = [], topic } = req.body;
+    const websocketServer = req.app.get('websocketServer');
+    if (websocketServer && roles.length) {
+      roles.forEach(role => {
+        websocketServer.broadcast('zoom_invite', {
+          join_url,
+          topic: topic || 'Meeting',
+          invitedRole: role,
+          invitedBy: { id: req.user._id, name: req.user.name, userType: req.user.userType }
+        }, `userType:${role}`);
+      });
+    }
+    res.json({ status: 'ok' });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+/**
+ * @desc    Get market trends data
+ * @route   GET /api/external/market-trends
+ * @access  Private
+ */
+const getMarketTrends = async (req, res) => {
+  try {
+    const { symbol, timeframe } = req.query;
+
+    if (!symbol) {
+      return res.status(400).json({ message: 'Symbol is required' });
+    }
+
+    // In a real implementation, you would call a market trends API
+    // For now, we'll return mock data if no API key is provided
+    if (MARKET_TRENDS_API_KEY === 'd2qnropr01qn21mkbsi0d2qnropr01qn21mkbsig') {
+      // Mock response for market trends
+      const mockTrends = {
+        symbol: symbol.toUpperCase(),
+        timeframe: timeframe || '1D',
+        currentPrice: 150.25,
+        change: 2.45,
+        changePercent: 1.66,
+        volume: 45678900,
+        marketCap: 2500000000,
+        high52Week: 180.50,
+        low52Week: 120.75,
+        trend: 'bullish',
+        data: [
+          { timestamp: Date.now() - 86400000, price: 147.80 },
+          { timestamp: Date.now() - 43200000, price: 149.20 },
+          { timestamp: Date.now(), price: 150.25 }
+        ],
+        indicators: {
+          rsi: 65.4,
+          macd: 1.25,
+          movingAverage50: 145.80,
+          movingAverage200: 142.30
+        }
+      };
+
+      return res.json(mockTrends);
+    }
+
+    // Real implementation would call the actual market trends API
+    // const response = await axios.get(
+    //   `https://api.markettrends.com/v1/data?symbol=${symbol}&timeframe=${timeframe}&apikey=${MARKET_TRENDS_API_KEY}`
+    // );
+    // res.json(response.data);
+
+    res.status(501).json({ message: 'Market trends API integration not fully implemented' });
+  } catch (error) {
+    console.error('Error fetching market trends data:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
 export {
   getGeocode,
   getWeather,
   createPaymentIntent,
-  confirmPaymentIntent
+  confirmPaymentIntent,
+  createZoomMeeting,
+  inviteToZoomMeeting,
+  getMarketTrends
 };

@@ -3,7 +3,12 @@ import { Eye, EyeOff } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
-const userTypes = ['Founder', 'Investor', 'Mentor', 'Organization', 'Knowledge Investor', 'Finance Investor', 'Other'];
+// Configure axios base URL
+axios.defaults.baseURL = window.location.hostname === 'localhost'
+  ? 'http://localhost:5001'
+  : window.location.origin;
+
+const userTypes = ['Founder', 'Investor', 'Organization', 'Knowledge Investor', 'Finance Investor', 'Other']; // Mentor and SuperAdmin sign-up disabled
 const orgTypeOptions = ["LLC", "Corporation", "Non-Profit", "Partnership"];
 const orgSizeOptions = ["1-10 employees", "11-50 employees", "51-200 employees", "201+ employees"];
 const roleOptions = ["CEO", "CTO", "Lead Developer", "Marketing Head", "Product Manager"];
@@ -62,12 +67,49 @@ const handleLogin = async (e: React.FormEvent) => {
   e.preventDefault();
   setLoading(true);
   setError('');
-  
+
   try {
-    const res = await axios.post('/api/auth/login', {
-      email,
-      password,
-    });
+    let res;
+    let loginAttempted = false;
+
+    // First try regular login
+    try {
+      console.log('Attempting regular user login...');
+      res = await axios.post('/api/auth/login', { email, password });
+      loginAttempted = true;
+      console.log('Regular login successful');
+    } catch (primaryErr: any) {
+      const status = primaryErr?.response?.status;
+      const msg = primaryErr?.response?.data?.message || primaryErr?.message;
+      console.log('Regular login failed:', { status, msg });
+
+      if (status === 404) {
+        // User not found with regular login, try admin login
+        console.log('User not found, attempting admin login...');
+        try {
+          res = await axios.post('/api/auth/login-admin', { email, password });
+          loginAttempted = true;
+          console.log('Admin login successful');
+        } catch (adminErr: any) {
+          const adminStatus = adminErr?.response?.status;
+          const admMsg = adminErr?.response?.data?.message || adminErr?.message;
+          console.log('Admin login failed:', { adminStatus, admMsg });
+
+          // If admin login also fails with 404, user doesn't exist
+          if (adminStatus === 404) {
+            throw new Error('User not found. Please check your email address.');
+          } else if (adminStatus === 401) {
+            throw new Error('Invalid password. Please try again.');
+          } else {
+            throw new Error(admMsg || 'Admin login failed');
+          }
+        }
+      } else if (status === 401) {
+        throw new Error('Invalid password. Please try again.');
+      } else {
+        throw new Error(msg || 'Login failed');
+      }
+    }
 
     const { token, name, userType, profileImage, _id, uniqueId } = res.data;
 
@@ -175,14 +217,12 @@ const handleLogin = async (e: React.FormEvent) => {
       // Continue with navigation even if activity logging fails
     }
     
-    navigate(dashboardPath);
-  } catch (err: unknown) {
+    navigate(dashboardPath, { replace: true });
+  } catch (err: any) {
     console.error('handleLogin error:', err);
-    setError('Invalid email or password');
+    const serverMessage = err?.message || err?.response?.data?.message;
+    setError(serverMessage || 'Invalid email or password');
     setLoading(false);
-    // Auto-refresh the page after 2 seconds when credentials are invalid
-    // Don't auto-refresh on error as it can cause UI issues
-    // Just let the user try again
   }
 };
 

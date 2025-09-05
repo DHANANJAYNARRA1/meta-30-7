@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Users, BarChart2, Settings, LogOut, Search, Briefcase, Clock, Calendar, RefreshCw, FileText, User, Filter, Package } from 'lucide-react';
+
 import { DashboardSettingsView } from './DashboardSettingsView';
 import ProductDisplay from '../../ProductDisplay';
 
@@ -168,12 +169,12 @@ const MainDashboardView: React.FC = () => {
 
     return (
     <>
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex justify-between items-center mb-6">
             <div>
                 <h2 className="text-3xl font-bold text-white mb-2">Organization Dashboard</h2>
                 <p className="text-gray-400">Overview of your organization's activities and metrics.</p>
             </div>
-            <button 
+            <button
                 onClick={handleRefresh} 
                 className="flex items-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
             >

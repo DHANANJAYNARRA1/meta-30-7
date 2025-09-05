@@ -2,8 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home, Info, Wrench, Menu, X, Package, DollarSign, User,
-  LogOut, Settings as SettingsIcon
+  LogOut, Settings as SettingsIcon, Bell, Video
 } from 'lucide-react';
+import NotificationSidebar from './NotificationSidebar';
+import QuickMeetingModal from './QuickMeetingModal';
+import axios from 'axios';
 
 const Logo = () => (
   <span className="text-3xl font-black tracking-tighter text-white">METAVERTEX</span>
@@ -14,38 +17,27 @@ type NavItemProps = { to: string, icon: React.ReactNode, children: React.ReactNo
 const NavItem: React.FC<NavItemProps> = ({ to, icon, children, onClick }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  // Only highlight when exact path matches, not for homepage sections
-  // Don't highlight Home by default
-  const isActive = location.pathname === to && to !== '/' && !to.startsWith('/#');
+  const isAnchor = to.startsWith('/?section=');
+  const targetSection = isAnchor ? new URLSearchParams(to.split('?')[1]).get('section') : null;
+  const currentSection = new URLSearchParams(location.search).get('section') || (location.pathname === '/' ? 'home' : null);
+  const isActive = isAnchor
+    ? (location.pathname === '/' && currentSection === targetSection)
+    : location.pathname === to;
 
   const handleNavClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (onClick) onClick();
 
-    if (to.startsWith('/#')) {
-      const id = to.substring(2);
-      // Always navigate to homepage first for section links
+    if (isAnchor) {
+      const id = targetSection || 'home';
       if (location.pathname !== '/') {
-        navigate('/');
-        // Use a longer timeout to ensure the page has loaded
+        navigate(`/?section=${id}`);
         setTimeout(() => {
-          const element = document.getElementById(id);
-          if (element) {
-            element.scrollIntoView({ behavior: 'smooth' });
-          } else {
-            console.log(`Element with id ${id} not found after navigation`);
-          }
-        }, 800); // Increased timeout for better reliability
+          document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
       } else {
-        // We're already on the homepage, just scroll to the section
-        setTimeout(() => {
-          const element = document.getElementById(id);
-          if (element) {
-            element.scrollIntoView({ behavior: 'smooth' });
-          } else {
-            console.log(`Element with id ${id} not found on homepage`);
-          }
-        }, 100); // Small timeout to ensure DOM is ready
+        navigate(`/?section=${id}`, { replace: true });
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
       }
     } else {
       navigate(to);
@@ -69,15 +61,24 @@ export const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [userInfo, setUserInfo] = useState<any>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationCount, setNotificationCount] = useState(0);
+  const [activityCounts, setActivityCounts] = useState({
+    likes: 0,
+    views: 0,
+    queries: 0,
+    interests: 0
+  });
+  const [showQuickMeeting, setShowQuickMeeting] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
   const navLinks = [
-    { name: 'Home', path: '/', icon: <Home size={18} /> },
-    { name: 'Products', path: '/#products', icon: <Package size={18} /> },
-    { name: 'Solution', path: '/#solutions', icon: <Wrench size={18} /> },
-     {name: 'About', path: '/#about',  icon: <Info size={18} /> },
+    { name: 'Home', path: '/?section=home', icon: <Home size={18} /> },
+    { name: 'Products', path: '/?section=products', icon: <Package size={18} /> },
+    { name: 'Solution', path: '/?section=solutions', icon: <Wrench size={18} /> },
+    { name: 'About', path: '/?section=about',  icon: <Info size={18} /> },
     { name: 'Founder', path: '/founders', icon: <Info size={18} /> },
     { name: 'Investor', path: '/investors', icon: <DollarSign size={18} /> },
   ];
@@ -97,12 +98,58 @@ export const Header: React.FC = () => {
       const stored = localStorage.getItem('userInfo');
       const parsed = stored ? JSON.parse(stored) : null;
       setUserInfo(parsed?.user || parsed || null);
-      // Remove setIsAuthenticated as it's not defined
+      
+      // Fetch notification count if user is logged in
+      if (parsed?.token) {
+        fetchNotificationCount();
+        fetchActivityCounts();
+      }
     } catch {
       setUserInfo(null);
       localStorage.removeItem('userInfo');
     }
   }, [location.pathname]);
+
+  const fetchNotificationCount = async () => {
+    try {
+      const userInfo = localStorage.getItem('userInfo');
+      if (!userInfo) return;
+
+      const { token } = JSON.parse(userInfo);
+      const response = await axios.get('/api/notifications/stats', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      setNotificationCount(response.data.totalUnread || 0);
+    } catch (error) {
+      console.error('Error fetching notification count:', error);
+    }
+  };
+
+  const fetchActivityCounts = async () => {
+    try {
+      const userInfo = localStorage.getItem('userInfo');
+      if (!userInfo) return;
+
+      const { token } = JSON.parse(userInfo);
+      const response = await axios.get('/api/notifications', {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { limit: 100 }
+      });
+
+      const notifications = response.data.notifications || [];
+      const counts = {
+        likes: notifications.filter((n: any) => n.type === 'like').length,
+        views: notifications.filter((n: any) => n.type === 'view').length,
+        queries: notifications.filter((n: any) => n.type === 'query').length,
+        interests: notifications.filter((n: any) => n.type === 'interest').length
+      };
+      
+      setActivityCounts(counts);
+    } catch (error) {
+      console.error('Error fetching activity counts:', error);
+    }
+  };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -129,6 +176,7 @@ export const Header: React.FC = () => {
       case 'Investor':
       case 'Knowledge Investor':
       case 'Finance Investor': return '/investor-dashboard';
+      case 'Mentor': return '/mentor-dashboard';
       case 'Admin': return '/admin-dashboard';
       case 'SuperAdmin': return '/superadmin-dashboard';
       default: return '/';
@@ -149,10 +197,10 @@ export const Header: React.FC = () => {
   };
 
   const getInitial = () =>
-    userInfo?.name?.charAt(0)?.toUpperCase() ?? userInfo?.name?.charAt(0)?.toUpperCase() ?? '?';
+    String(userInfo?.name || 'U').charAt(0).toUpperCase();
 
   const getDisplayName = () =>
-    userInfo?.name ?? userInfo?.name ?? 'User';
+    String(userInfo?.name || 'User');
 
   return (
     <header className="fixed w-full z-50 transition-all duration-300 bg-black py-4">
@@ -170,7 +218,24 @@ export const Header: React.FC = () => {
 
         <div className="flex items-center gap-3">
           {userInfo ? (
-            <div className="relative hidden md:block" ref={dropdownRef}>
+            <>
+              {/* Quick Meeting Button */}
+            
+              
+              {/* Notification Bell */}
+              <button
+                onClick={() => setShowNotifications(true)}
+                className="relative p-2 text-white hover:bg-gray-700 rounded-full transition-colors hidden md:block"
+              >
+                <Bell size={20} />
+                {notificationCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                    {notificationCount > 99 ? '99+' : notificationCount}
+                  </span>
+                )}
+              </button>
+              
+              <div className="relative hidden md:block" ref={dropdownRef}>
               <button
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                 className="flex items-center gap-2 text-white font-bold rounded-full p-1 pr-3 hover:bg-gray-700 transition"
@@ -191,8 +256,8 @@ export const Header: React.FC = () => {
                   )}
                 </span>
                 <div className="flex flex-col items-start">
-                  <span className="font-bold text-white">{getDisplayName()}</span>
-                  <span className="text-xs text-gray-300">{userInfo.userType}</span>
+                  <span className="font-bold text-white">{String(getDisplayName())}</span>
+                  <span className="text-xs text-gray-300">{String(userInfo.userType || 'User')}</span>
                 </div>
               </button>
               {isDropdownOpen && (
@@ -210,6 +275,7 @@ export const Header: React.FC = () => {
               </div>
               )}
             </div>
+            </>
           ) : (
             <button
                 onClick={() => navigate('/auth')}
@@ -256,8 +322,8 @@ export const Header: React.FC = () => {
                     )}
                   </span>
                   <div className="flex flex-col">
-                    <span className="font-bold text-white">{getDisplayName()}</span>
-                    <span className="text-xs text-gray-300">{userInfo.userType}</span>
+                    <span className="font-bold text-white">{String(getDisplayName())}</span>
+                    <span className="text-xs text-gray-300">{String(userInfo.userType || 'User')}</span>
                   </div>
                 </div>
                 <button
@@ -296,6 +362,26 @@ export const Header: React.FC = () => {
           </nav>
         </div>
       )}
+      
+      {/* Notification Sidebar */}
+      <NotificationSidebar
+        isOpen={showNotifications}
+        onClose={() => {
+          setShowNotifications(false);
+          fetchNotificationCount(); // Refresh count when closing
+        }}
+        activityCounts={activityCounts}
+      />
+      
+      {/* Quick Meeting Modal */}
+      <QuickMeetingModal
+        isOpen={showQuickMeeting}
+        onClose={() => setShowQuickMeeting(false)}
+        onMeetingCreated={(meetingData) => {
+          console.log('Meeting created:', meetingData);
+          // Optionally navigate to the meeting or show success message
+        }}
+      />
     </header>
   );
 };

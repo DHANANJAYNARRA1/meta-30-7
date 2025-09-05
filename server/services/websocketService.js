@@ -18,12 +18,17 @@ const initializeWebSocketServer = (server) => {
   // Authentication middleware
   io.use(async (socket, next) => {
     try {
-      const token = socket.handshake.auth.token;
-      
+      let token = socket.handshake.auth.token;
+
       if (!token) {
         return next(new Error('Authentication error: Token not provided'));
       }
-      
+
+      // Remove Bearer prefix if present
+      if (token.startsWith('Bearer ')) {
+        token = token.slice(7); // Remove 'Bearer ' (7 characters)
+      }
+
       // Verify token
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
@@ -110,9 +115,9 @@ const initializeWebSocketServer = (server) => {
     socket.on('product:interest', async (data) => {
       try {
         const { productId, action } = data;
-        
-        // Broadcast to admin users
-        io.to('userType:Admin').to('userType:SuperAdmin').emit('product:interest:update', {
+
+        // Broadcast to ALL connected users for real-time likes count updates
+        io.emit('product:interest:update', {
           productId,
           action,
           user: {
@@ -122,7 +127,19 @@ const initializeWebSocketServer = (server) => {
           },
           timestamp: new Date().toISOString()
         });
-        
+
+        // Also broadcast to admin users for admin dashboard updates
+        io.to('userType:Admin').to('userType:SuperAdmin').emit('product:interest:admin', {
+          productId,
+          action,
+          user: {
+            id: socket.user._id,
+            name: socket.user.name,
+            userType: socket.user.userType
+          },
+          timestamp: new Date().toISOString()
+        });
+
         // In a real app, you would save this interest to the database
       } catch (error) {
         console.error('Error handling product interest:', error);
@@ -146,6 +163,34 @@ const initializeWebSocketServer = (server) => {
       } catch (error) {
         console.error('Error broadcasting user activity:', error);
         socket.emit('error', { message: 'Error broadcasting activity' });
+      }
+    });
+    
+    // Handle query notifications
+    socket.on('query:received', (data) => {
+      try {
+        // Broadcast to users of the target type
+        io.to(`userType:${data.targetUserType}`).emit('query:received', {
+          ...data,
+          timestamp: new Date().toISOString()
+        });
+      } catch (error) {
+        console.error('Error broadcasting query notification:', error);
+      }
+    });
+    
+    // Handle query responses
+    socket.on('query:response', (data) => {
+      try {
+        // Send response to the original query sender
+        if (data.originalSenderId) {
+          io.to(`user:${data.originalSenderId}`).emit('query:response', {
+            ...data,
+            timestamp: new Date().toISOString()
+          });
+        }
+      } catch (error) {
+        console.error('Error sending query response:', error);
       }
     });
     

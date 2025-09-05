@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { generateUniqueId } from '../utils/generateUniqueId.js';
+import { loginAdmin } from '../controllers/authController.js';
 
 const router = express.Router();
 
@@ -43,8 +44,7 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     const userData = {
       userType,
@@ -128,5 +128,8 @@ router.post('/login', async (req, res) => {
     });
   }
 });
+
+// @route   POST /api/auth/login-admin
+router.post('/login-admin', loginAdmin);
 
 export default router;

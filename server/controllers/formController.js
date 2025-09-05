@@ -1,4 +1,7 @@
-import asyncHandler from 'express-async-handler';
+// Simple async handler replacement
+const asyncHandler = (fn) => (req, res, next) => {
+  Promise.resolve(fn(req, res, next)).catch(next);
+};
 import FormSubmission from '../models/FormSubmission.js';
 import User from '../models/User.js';
 

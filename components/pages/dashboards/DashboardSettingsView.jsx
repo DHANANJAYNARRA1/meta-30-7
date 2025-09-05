@@ -131,9 +131,9 @@ export const DashboardSettingsView = () => {
                     onImageUpdate={handleProfileImageUpdate}
                 />
                 <div className="mt-3 text-center">
-                    <h3 className="font-semibold text-lg">{userInfo.name}</h3>
-                    <p className="text-gray-500">{userInfo.email}</p>
-                    <p className="text-sm bg-indigo-100 text-indigo-800 px-2 py-1 rounded-full inline-block mt-1">{userInfo.userType}</p>
+                    <h3 className="font-semibold text-lg">{String(userInfo.name || 'Unknown')}</h3>
+                    <p className="text-gray-500">{String(userInfo.email || 'No email')}</p>
+                    <p className="text-sm bg-indigo-100 text-indigo-800 px-2 py-1 rounded-full inline-block mt-1">{String(userInfo.userType || 'User')}</p>
                 </div>
             </div>
             
@@ -174,9 +174,9 @@ export const DashboardSettingsView = () => {
                 )}
 
                 <div className="pt-2">
-                    <button type="submit" disabled={loading} className="w-full flex items-center justify-center py-3 px-4 bg-gray-900 text-white font-semibold rounded-lg shadow-md hover:bg-gray-800 transition-colors disabled:opacity-50">
+                    <button type="submit" disabled={loading || !currentPassword || !newPassword || !confirmPassword} className="w-full flex items-center justify-center py-3 px-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                         <KeyRound size={18} className="mr-2" />
-                        {loading ? 'Updating Password...' : 'Update Password'}
+                        {loading ? 'Saving Changes...' : 'Save Changes'}
                     </button>
                 </div>
             </form>

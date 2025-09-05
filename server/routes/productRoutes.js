@@ -6,7 +6,11 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
-  getProductCategories
+  getProductCategories,
+  getMyProducts,
+  browseProducts,
+  likeProduct,
+  trackView
 } from '../controllers/productController.js';
 
 const router = express.Router();
@@ -21,10 +25,30 @@ router.get('/', getProducts);
 // @access  Public
 router.get('/categories', getProductCategories);
 
+// @desc    Get products created by current user
+// @route   GET /api/products/mine
+// @access  Private
+router.get('/mine', protect, getMyProducts);
+
+// @desc    Browse products with enhanced filtering
+// @route   GET /api/products/browse
+// @access  Private
+router.get('/browse', protect, browseProducts);
+
 // @desc    Get product by ID
 // @route   GET /api/products/:id
 // @access  Public
 router.get('/:id', getProductById);
+
+// @desc    Like/Unlike a product
+// @route   POST /api/products/:id/like
+// @access  Private
+router.post('/:id/like', protect, likeProduct);
+
+// @desc    Track product view
+// @route   POST /api/products/:id/view
+// @access  Private
+router.post('/:id/view', protect, trackView);
 
 // @desc    Create a product
 // @route   POST /api/products

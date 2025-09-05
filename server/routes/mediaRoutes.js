@@ -7,6 +7,8 @@ import { upload } from '../middleware/uploadMiddleware.js';
 import {
   uploadImage,
   uploadVideo,
+  uploadFile,
+  uploadDocument,
   getMedia,
   getMediaById,
   updateMedia,
@@ -36,6 +38,11 @@ router.post('/upload/image', protect, upload.single('image'), uploadImage);
 // @desc    Upload a video
 // @access  Authenticated
 router.post('/upload/video', protect, upload.single('video'), uploadVideo);
+
+// @route   POST /api/media/upload/file
+// @desc    Upload a generic file (PDF, documents, etc.)
+// @access  Authenticated
+router.post('/upload/file', protect, upload.single('file'), uploadFile);
 
 // @route   GET /api/media
 // @desc    Get all media or filter by type

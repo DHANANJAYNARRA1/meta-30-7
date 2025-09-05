@@ -5,7 +5,7 @@ import { Droplets, HeartPulse, Cpu, Trees, Check, AlertTriangle, Rocket } from '
 
 // Fallback function for image loading errors
 const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    e.currentTarget.src = '/images/placeholder.svg';
+    e.currentTarget.src = '/assests/images/placeholder.jpg';
     console.log('Image failed to load, using placeholder');
 };
 
@@ -16,7 +16,7 @@ const solutionsData = [
         problem: "Traditional soil-based agriculture faces challenges including water wastage, soil degradation, and limited growing space.",
         solution: "Our hydroponic systems use 90% less water than traditional farming, eliminate soil issues, and can be set up in urban environments with limited space. These systems provide faster plant growth and higher yields year-round.",
         benefits: ["90% water conservation compared to traditional farming.", "Year-round crop production regardless of weather.", "Higher yields in smaller spaces.", "Pesticide-free and organic produce.", "Reduced transportation costs for urban areas."],
-        image: "/images/hydroponics-solution.svg",
+        image: "assests/images/hydro1.webp",
         color: "green"
     },
     {
@@ -25,7 +25,7 @@ const solutionsData = [
         problem: "Conventional ECG monitoring is often limited to clinical settings, expensive to deploy, and lacks real-time data analysis capabilities.",
         solution: "Our portable ECG solutions offer continuous monitoring outside hospitals. A-powered early warning systems and remote physician access. This technology helps identify cardiac events before they become life-threatening.",
         benefits: ["24/7 continuous cardiac monitoring at home.", "AI-powered early detection of irregularities.", "Instant alerts to healthcare providers.", "Reduced hospital visits and healthcare costs.", "Peace of mind for patients and families."],
-        image: "/images/ecg-solution.svg",
+        image: "assests/images/ecg1.jpg",
         color: "red"
     },
     {
@@ -34,7 +34,7 @@ const solutionsData = [
         problem: "Traditional computing systems often lack the power and efficiency needed for complex enterprise operations and data processing.",
         solution: "Our HPS systems provide advanced computing power with optimized energy efficiency, scalable architecture, and integrated security features for modern enterprise needs.",
         benefits: ["Enhanced processing power for complex operations.", "Energy-efficient computing solutions.", "Scalable architecture for growing businesses.", "Advanced security and data protection.", "Reduced operational costs and downtime."],
-        image: "/images/hps-systems.svg",
+        image: "assests/images/image2.jpg",
         color: "blue"
     },
     {
@@ -43,12 +43,12 @@ const solutionsData = [
         problem: "Urban residents often lack access to fresh produce and green spaces, leading to poor nutrition and a disconnection from nature.",
         solution: "Our terrace garden solutions enable urban dwellers to grow fresh produce at home using smart irrigation, monitoring systems, and space-efficient designs.",
         benefits: ["Fresh, organic produce at home.", "Automated irrigation and monitoring.", "Space-efficient vertical growing systems.", "Educational value for families.", "Reduced carbon footprint from food transport."],
-        image: "/images/terrace-garden-solution.svg",
+        image: "assests/images/t1.jpeg",
         color: "emerald"
     },
 ];
 
-const SolutionCard: React.FC<{ solution: typeof solutionsData[0]; isReversed: boolean }> = ({ solution, isReversed }) => {
+const SolutionCard: React.FC<{ solution: typeof solutionsData[0] }> = ({ solution }) => {
     const navigate = useNavigate();
     const colorVariants: { [key: string]: { text: string; bg: string; hoverBg: string } } = {
         green: { text: 'text-green-600', bg: 'bg-green-500', hoverBg: 'hover:bg-green-600' },
@@ -58,12 +58,13 @@ const SolutionCard: React.FC<{ solution: typeof solutionsData[0]; isReversed: bo
     };
     const variants = colorVariants[solution.color] || colorVariants.green;
     return (
-        <div className={`flex flex-col md:flex-row items-center gap-8 ${isReversed ? 'md:flex-row-reverse' : ''}`}>
+        <div className="flex flex-col md:flex-row items-center gap-8">
              <div className="md:w-1/2 w-full">
+                <h3 className={`text-2xl font-bold ${variants.text} mb-4 text-center`}>{solution.title}</h3>
                 <img 
                     src={solution.image} 
                     alt={solution.title} 
-                    className="w-full h-full object-cover rounded-2xl shadow-lg min-h-[300px]" 
+                    className="w-full object-contain rounded-2xl shadow-lg h-[300px]" 
                     onError={handleImageError}
                 />
             </div>
@@ -104,9 +105,11 @@ export const SolutionsPage: React.FC = () => {
                     <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900">Our Solutions</h1>
                     <p className="mt-4 text-lg text-gray-600 max-w-3xl mx-auto">Discover how our innovative products solve real-world problems with environmentally conscious and cutting-edge solutions.</p>
                 </div>
-                 <div className="space-y-16">
-                    {solutionsData.map((sol, index) => (
-                        <SolutionCard key={sol.title} solution={sol} isReversed={index % 2 !== 0} />
+                 <div className="space-y-12">
+                    {solutionsData.map((sol) => (
+                        <div key={sol.title} className="bg-white rounded-2xl shadow-md p-6">
+                            <SolutionCard solution={sol} />
+                        </div>
                     ))}
                 </div>
             </div>

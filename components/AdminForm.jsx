@@ -1,6 +1,12 @@
-import React, { useState } from 'react'; 
-import { RefreshCw, Check, Eye, EyeOff } from 'lucide-react'; 
+import React, { useState } from 'react';
+import { RefreshCw, Check, Eye, EyeOff, Facebook, Twitter, Instagram, Linkedin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
+
+// Configure axios base URL
+axios.defaults.baseURL = window.location.hostname === 'localhost'
+  ? 'http://localhost:5001'
+  : window.location.origin;
 
 const CreateAdminForm = ({ onSuccess, onCancel }) => { 
   const [formData, setFormData] = useState({ 
@@ -66,22 +72,30 @@ const CreateAdminForm = ({ onSuccess, onCancel }) => {
     } 
   }; 
 
-  const handleCreateAdmin = async (e) => { 
-    e.preventDefault(); 
-    setIsLoading(true); 
-    setError(''); 
-    setSuccess('');
-    
-    // Add a small delay to ensure UI updates before form submission
-    await new Promise(resolve => setTimeout(resolve, 100)); 
+  const handleCreateAdmin = async (e) => {
+    // Prevent default form submission immediately
+    e.preventDefault();
 
-    // Client-side validation 
-    // Required fields 
-    if (!formData.name || !formData.email || !formData.password) { 
-      setError('Please fill in all required fields: name, email, and password'); 
-      setIsLoading(false); 
-      return; 
-    } 
+    // Prevent any double submission
+    if (isLoading) {
+      return;
+    }
+
+    setIsLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      // Add a small delay to ensure UI updates before form submission
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Client-side validation
+      // Required fields
+      if (!formData.name || !formData.email || !formData.password) {
+        setError('Please fill in all required fields: name, email, and password');
+        setIsLoading(false);
+        return;
+      }
 
     // Validate email format 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; 
@@ -161,33 +175,38 @@ const CreateAdminForm = ({ onSuccess, onCancel }) => {
       console.log('Request method:', 'POST'); 
       console.log('Authorization header present:', !!token);
 
-      // Send the request with retry logic
+      // Send the request with retry logic and proper timeout handling
       let retries = 0;
       const maxRetries = 2;
       let response;
-      
+
       while (retries <= maxRetries) {
         try {
           console.log(`Attempting to create admin (attempt ${retries + 1} of ${maxRetries + 1})`);
-          
+
+          // Create AbortController for timeout
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+
           response = await fetch('/api/users/create-admin', {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${token}`
             },
             body: formDataToSend,
+            signal: controller.signal,
             // Add cache control to prevent caching issues
-            cache: 'no-cache',
-            // Increase timeout
-            timeout: 30000
+            cache: 'no-cache'
           });
-          
+
+          clearTimeout(timeoutId);
+
           // If successful, break out of retry loop
           if (response.ok) {
             console.log('Admin creation request successful');
             break;
           }
-          
+
           // If we get here, the response wasn't ok
           const errorText = await response.text();
           let errorMessage;
@@ -199,26 +218,26 @@ const CreateAdminForm = ({ onSuccess, onCancel }) => {
             // If parsing fails, use the raw text
             errorMessage = errorText || `Failed to create admin (${response.status})`;
           }
-          
+
           console.error(`Admin creation failed (attempt ${retries + 1}):`, errorMessage);
-          
+
           // If this was our last retry, throw the error
           if (retries === maxRetries) {
             throw new Error(errorMessage);
           }
-          
+
           // Otherwise, wait before retrying
           await new Promise(resolve => setTimeout(resolve, 1000 * (retries + 1)));
           retries++;
-          
+
         } catch (networkError) {
           console.error(`Network error during admin creation (attempt ${retries + 1}):`, networkError);
-          
+
           // If this was our last retry, throw the error
           if (retries === maxRetries) {
             throw networkError;
           }
-          
+
           // Otherwise, wait before retrying
           await new Promise(resolve => setTimeout(resolve, 1000 * (retries + 1)));
           retries++;
@@ -252,10 +271,21 @@ const CreateAdminForm = ({ onSuccess, onCancel }) => {
           // Continue anyway - this is just an enhancement
         }
         
-        // Add a small delay before calling onSuccess to ensure UI updates
-        setTimeout(() => {
+        // Reset form after successful submission
+        setFormData({
+          name: '',
+          email: '',
+          password: '',
+          contact: '',
+          profileImage: null,
+        });
+        setSelectedPermissions([]);
+        setImagePreview('');
+
+        // Call onSuccess callback
+        if (onSuccess) {
           onSuccess(data.admin || data);
-        }, 1000);
+        }
       } catch (error) {
         setError(error.message || 'An error occurred while creating admin');
       }
@@ -264,7 +294,12 @@ const CreateAdminForm = ({ onSuccess, onCancel }) => {
     } finally {
       setIsLoading(false);
     }
-  };
+   } catch (error) {
+     console.error('Unexpected error in handleCreateAdmin:', error);
+     setError('An unexpected error occurred. Please try again.');
+     setIsLoading(false);
+   }
+ };
 
   const AdminSignInForm = () => {
     const [email, setEmail] = useState('');
@@ -272,63 +307,116 @@ const CreateAdminForm = ({ onSuccess, onCancel }) => {
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
-  
+
     const handleSignIn = async (e) => {
       e.preventDefault();
       setIsLoading(true);
       setError('');
-  
+
       if (!email || !password) {
         setError('Please enter email and password');
         setIsLoading(false);
         return;
       }
-  
+
       try {
-        const response = await fetch('/api/auth/login-admin', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        });
-  
-        const data = await response.json();
-  
-        if (!response.ok) {
-          setError(data.message || 'Failed to sign in');
-          setIsLoading(false);
-          return;
-        }
-  
-        localStorage.setItem('adminInfo', JSON.stringify(data));
+        console.log('Attempting admin login with:', { email });
+
+        const response = await axios.post('/api/auth/login-admin', { email, password });
+
+        console.log('Admin login response status:', response.status);
+        console.log('Admin login response data:', response.data);
+
+        // Store admin info in localStorage
+        localStorage.setItem('adminInfo', JSON.stringify(response.data));
+        console.log('Admin info stored, navigating to dashboard');
+
+        // Navigate to admin dashboard
         navigate('/admin-dashboard');
       } catch (err) {
-        setError('An error occurred during sign-in');
+        console.error('Admin sign-in error:', err);
+        const errorMessage = err?.response?.data?.message || err?.message || 'An error occurred during sign-in';
+        setError(errorMessage);
         setIsLoading(false);
       }
     };
-  
+
     return (
-      <form onSubmit={handleSignIn}>
-        <h2>Admin Sign-In</h2>
-        {error && <p className="error">{error}</p>}
-        <label>Email:
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </label>
-        <label>Password:
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        <button type="submit" disabled={isLoading}>{isLoading ? 'Signing In...' : 'Sign In'}</button>
-      </form>
+      <div className="bg-gray-800/70 p-6 rounded-lg shadow-md border border-gray-700/30">
+        <h2 className="text-xl font-semibold mb-4 text-gray-200">Admin Sign-In</h2>
+
+        {error && (
+          <div className="bg-red-900/30 text-red-300 p-3 rounded mb-4 border border-red-800/50">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSignIn} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1">
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-gray-400"
+              placeholder="Enter your email"
+              required
+              disabled={isLoading}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1">
+              Password
+            </label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 text-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-gray-400"
+              placeholder="Enter your password"
+              required
+              disabled={isLoading}
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isLoading || !email || !password}
+            className="w-full px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+          >
+            {isLoading ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white mr-2"></div>
+                Signing In...
+              </>
+            ) : (
+              'Sign In as Admin'
+            )}
+          </button>
+        </form>
+
+        {/* Social Platform Links */}
+        <div className="mt-6 pt-4 border-t border-gray-600">
+          <p className="text-center text-sm text-gray-400 mb-3">Connect with us on social platforms</p>
+          <div className="flex justify-center space-x-4">
+            <a href="#" className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center hover:bg-blue-700 transition-all duration-300 hover:scale-110">
+              <Facebook size={16} />
+            </a>
+            <a href="#" className="w-8 h-8 bg-blue-400 rounded-full flex items-center justify-center hover:bg-blue-500 transition-all duration-300 hover:scale-110">
+              <Twitter size={16} />
+            </a>
+            <a href="#" className="w-8 h-8 bg-pink-600 rounded-full flex items-center justify-center hover:bg-pink-700 transition-all duration-300 hover:scale-110">
+              <Instagram size={16} />
+            </a>
+            <a href="#" className="w-8 h-8 bg-blue-700 rounded-full flex items-center justify-center hover:bg-blue-800 transition-all duration-300 hover:scale-110">
+              <Linkedin size={16} />
+            </a>
+          </div>
+        </div>
+      </div>
     );
   };
 

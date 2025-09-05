@@ -1,12 +1,6 @@
 import React from 'react';
 import { Mail, Phone, MapPin, Target, Users, Award, Facebook, Linkedin, Instagram, Twitter } from 'lucide-react';
 
-// Fallback function for image loading errors
-const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    e.currentTarget.src = '/images/placeholder.svg';
-    console.log('Image failed to load, using placeholder');
-};
-
 const values = [
     { icon: <Target className="w-10 h-10 text-blue-500" />, title: "Innovation", description: "Pushing boundaries with cutting-edge technology solutions that address real-world challenges." },
     { icon: <Users className="w-10 h-10 text-green-500" />, title: "Collaboration", description: "Building strong partnerships with founders, investors, and communities worldwide." },
@@ -33,6 +27,39 @@ export const AboutPage: React.FC = () => {
                     </p>
                 </div>
 
+                {/* Horizontal columns for Products | Solutions | Values */}
+                <div className="grid md:grid-cols-3 gap-8 items-start mb-16">
+                    <div className="bg-white rounded-xl shadow p-6">
+                        <h3 className="text-xl font-bold mb-4">Products</h3>
+                        <ul className="space-y-2 text-gray-700">
+                          
+                        </ul>
+                    </div>
+                    <div className="bg-white rounded-xl shadow p-6">
+                        <h3 className="text-xl font-bold mb-4">Solutions</h3>
+                        <ul className="space-y-2 text-gray-700">
+                            <li>Hydroponics</li>
+                            <li>ECG</li>
+                            <li>HPS Systems</li>
+                            <li>Terrace Garden</li>
+                        </ul>
+                    </div>
+                    <div className="bg-white rounded-xl shadow p-6">
+                        <h3 className="text-xl font-bold mb-4">Our Values</h3>
+                        <div className="grid gap-4">
+                            {values.map(value => (
+                                <div key={value.title} className="flex items-start gap-3">
+                                    <div>{value.icon}</div>
+                                    <div>
+                                        <div className="font-semibold">{value.title}</div>
+                                        <div className="text-gray-600 text-sm">{value.description}</div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
                 {/* Our Story */}
                 <div className="grid md:grid-cols-2 gap-12 items-center mb-20">
                     <div>
@@ -57,7 +84,7 @@ export const AboutPage: React.FC = () => {
                         </div>
                     </div>
                     <div className="relative">
-                        <img src="/images/our-team.svg" alt="Our team" className="rounded-2xl shadow-xl w-full" onError={handleImageError} />
+                        <img src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=2070&auto=format&fit=crop" alt="Our team" className="rounded-2xl shadow-xl w-full" />
                         <div className="absolute -bottom-4 -right-4 bg-white p-4 rounded-lg shadow-lg">
                            <p className="text-3xl font-bold text-green-500">50+</p>
                            <p className="text-gray-500">Innovations</p>

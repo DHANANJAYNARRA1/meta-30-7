@@ -20,6 +20,10 @@ const productSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    logoUrl: {
+      type: String,
+      default: ''
+    },
     detailImageUrl: {
       type: String,
       default: ''
@@ -31,6 +35,37 @@ const productSchema = new mongoose.Schema(
     price: {
       type: String,
       default: 'Contact for pricing'
+    },
+    pitchDeckUrl: {
+      type: String,
+      default: ''
+    },
+    // Pitch Deck Information
+    pitchDeck: {
+      startupName: { type: String, default: '' },
+      tagline: { type: String, default: '' },
+      contactInfo: { type: String, default: '' },
+      problem: { type: String, default: '' },
+      solution: { type: String, default: '' },
+      marketOpportunity: { type: String, default: '' },
+      businessModel: { type: String, default: '' },
+      traction: { type: String, default: '' },
+      competitiveLandscape: { type: String, default: '' },
+      goToMarketStrategy: { type: String, default: '' },
+      financials: { type: String, default: '' },
+      team: { type: String, default: '' },
+      fundingAsk: { type: String, default: '' },
+      vision: { type: String, default: '' },
+      roundType: {
+        type: String,
+        enum: ['Pre-Seed', 'Seed', 'Series A', 'Series B', 'Series C', 'Bridge', 'Other'],
+        default: ''
+      },
+      documents: {
+        type: Map,
+        of: String,
+        default: new Map()
+      }
     },
     isActive: {
       type: Boolean,
@@ -44,6 +79,14 @@ const productSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
+    likeCount: {
+      type: Number,
+      default: 0
+    },
+    likedBy: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User'
+    }],
     addedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

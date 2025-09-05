@@ -84,7 +84,7 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
                 <button onClick={() => setActiveView('settings')} className={`w-full flex items-center px-3 py-2.5 text-left text-sm font-medium rounded-lg transition-colors ${activeView === 'settings' ? 'bg-green-600 text-white' : 'hover:bg-gray-700'}`}>
                     <Settings size={18} className="mr-3"/> Settings
                 </button>
-                <button onClick={() => navigate('/')} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors hover:bg-gray-700">
+                <button onClick={() => navigate('/')} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-blue-400 hover:bg-blue-900/50">
                     <LogOut className="mr-3 rotate-180" size={18}/> Home Page
                 </button>
                 <button onClick={handleLogout} className="w-full flex items-center px-3 py-2.5 mt-1 text-left text-sm font-medium rounded-lg transition-colors text-red-400 hover:bg-red-900/50">

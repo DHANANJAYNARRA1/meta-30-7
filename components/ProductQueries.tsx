@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RefreshCw, Check, X, Eye, MessageCircle } from 'lucide-react';
+import { RefreshCw, Check, X, Eye, MessageCircle, Heart, Package } from 'lucide-react';
 import axios from 'axios';
 
 interface ProductInterest {
@@ -33,6 +33,9 @@ const ProductQueries: React.FC<ProductQueriesProps> = ({ title = "Product Querie
   const [selectedQuery, setSelectedQuery] = useState<ProductInterest | null>(null);
   const [responseText, setResponseText] = useState('');
   const [respondLoading, setRespondLoading] = useState(false);
+  const [products, setProducts] = useState<any[]>([]);
+  const [likedProducts, setLikedProducts] = useState<string[]>([]);
+  const [likeCounts, setLikeCounts] = useState<{ [key: string]: number }>({});
 
   useEffect(() => {
     const fetchQueries = async () => {
@@ -61,8 +64,89 @@ const ProductQueries: React.FC<ProductQueriesProps> = ({ title = "Product Querie
     fetchQueries();
   }, [refreshTrigger]);
 
+  // Fetch products and like data
+  useEffect(() => {
+    const fetchProductsAndLikes = async () => {
+      try {
+        const userInfo = localStorage.getItem('userInfo');
+        if (!userInfo) return;
+
+        const { token } = JSON.parse(userInfo);
+
+        // Fetch all products
+        const productsResponse = await axios.get('/api/products', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setProducts(productsResponse.data.products || []);
+
+        // Fetch user's liked products
+        const likesResponse = await axios.get('/api/product-interest/my-interests', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const likedProductIds = likesResponse.data.interests?.map((interest: any) =>
+          interest.product?.name || interest.product
+        ) || [];
+        setLikedProducts(likedProductIds);
+
+        // Initialize like counts
+        const counts: { [key: string]: number } = {};
+        productsResponse.data.products?.forEach((product: any) => {
+          counts[product.name] = product.interestCount || 0;
+        });
+        setLikeCounts(counts);
+
+      } catch (err: any) {
+        console.error('Error fetching products and likes:', err);
+      }
+    };
+
+    fetchProductsAndLikes();
+  }, []);
+
   const handleRefresh = () => {
     setRefreshTrigger(prev => prev + 1);
+  };
+
+  const handleLike = async (productId: string) => {
+    const userInfo = localStorage.getItem('userInfo');
+    if (!userInfo) {
+      alert('Authentication required');
+      return;
+    }
+
+    const { token } = JSON.parse(userInfo);
+    const isCurrentlyLiked = likedProducts.includes(productId);
+
+    try {
+      if (isCurrentlyLiked) {
+        // Unlike the product
+        await axios.delete(`/api/product-interest/${productId}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setLikedProducts(prev => prev.filter(id => id !== productId));
+        setLikeCounts(prev => ({
+          ...prev,
+          [productId]: Math.max(0, (prev[productId] || 0) - 1)
+        }));
+      } else {
+        // Like the product
+        await axios.post('/api/product-interest/log', {
+          product: productId,
+          category: products.find(p => p.name === productId)?.category || 'General',
+          source: 'SuperAdminDashboard'
+        }, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setLikedProducts(prev => [...prev, productId]);
+        setLikeCounts(prev => ({
+          ...prev,
+          [productId]: (prev[productId] || 0) + 1
+        }));
+      }
+    } catch (error) {
+      console.error('Error updating like:', error);
+      alert('Failed to update like. Please try again.');
+    }
   };
 
   const handleStatusChange = async (queryId: string, newStatus: string) => {
@@ -99,18 +183,17 @@ const ProductQueries: React.FC<ProductQueriesProps> = ({ title = "Product Querie
 
       const { token } = JSON.parse(userInfo);
       
-      // Send message to user
-      await axios.post('/api/messages', {
-        recipient: selectedQuery.user._id,
-        subject: `Response to your interest in ${selectedQuery.product.name}`,
-        content: responseText,
-        relatedProduct: selectedQuery.product._id
+      // Send query response using the query API
+      await axios.post(`/api/queries/${selectedQuery._id}/response`, {
+        response: responseText
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
-      // Update query status
-      await axios.put(`/api/product-interest/${selectedQuery._id}`, { status: 'responded' }, {
+      // Update query status to responded
+      await axios.put(`/api/queries/${selectedQuery._id}/status`, { 
+        status: 'responded' 
+      }, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -122,7 +205,7 @@ const ProductQueries: React.FC<ProductQueriesProps> = ({ title = "Product Querie
       // Reset form
       setSelectedQuery(null);
       setResponseText('');
-      alert('Response sent successfully');
+      alert('Response sent successfully to user dashboard');
     } catch (err: any) {
       console.error('Error sending response:', err);
       alert('Failed to send response');
@@ -305,6 +388,75 @@ const ProductQueries: React.FC<ProductQueriesProps> = ({ title = "Product Querie
           </table>
         </div>
       )}
+
+      {/* Products Display Section */}
+      <div className="mt-8">
+        <div className="flex justify-between items-center mb-6">
+          <h3 className="text-xl font-bold text-gray-800 flex items-center">
+            <Package size={20} className="mr-2" />
+            All Products ({products.length})
+          </h3>
+        </div>
+
+        {products.length === 0 ? (
+          <div className="text-center py-8 text-gray-500">
+            <Package size={48} className="mx-auto mb-4 opacity-50" />
+            <p>No products available at the moment.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {products.map((product) => {
+              const productId = product.name;
+              const isLiked = likedProducts.includes(productId);
+              const likeCount = likeCounts[productId] || 0;
+
+              return (
+                <div key={product._id || productId} className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow duration-300 border border-gray-100">
+                  <div className="h-48 overflow-hidden">
+                    <img
+                      src={product.imageUrl || '/images/placeholder.svg'}
+                      alt={product.name}
+                      className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                      onError={(e) => {
+                        e.currentTarget.src = '/images/placeholder.svg';
+                      }}
+                    />
+                  </div>
+                  <div className="p-4">
+                    <div className="flex justify-between items-start mb-2">
+                      <h4 className="text-lg font-semibold text-gray-800">{product.name}</h4>
+                      <span className="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full">
+                        {product.category}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600 mb-4 line-clamp-2">
+                      {product.description || 'No description available'}
+                    </p>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleLike(productId)}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all ${
+                            isLiked
+                              ? 'bg-red-100 text-red-600 hover:bg-red-200'
+                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                          }`}
+                        >
+                          <Heart size={16} className={isLiked ? 'fill-current' : ''} />
+                          <span className="text-sm font-medium">{likeCount}</span>
+                        </button>
+                      </div>
+                      <div className="text-xs text-gray-500">
+                        {product.viewCount || 0} views
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

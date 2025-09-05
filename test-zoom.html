@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Zoom Integration</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .container { max-width: 600px; margin: 0 auto; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, textarea { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+        button { background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .meeting { border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 4px; }
+        .error { color: red; }
+        .success { color: green; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Zoom Meeting Test</h1>
+        
+        <div class="form-group">
+            <label>Auth Token:</label>
+            <input type="text" id="token" placeholder="Enter your JWT token">
+        </div>
+        
+        <h2>Create Meeting</h2>
+        <div class="form-group">
+            <label>Topic:</label>
+            <input type="text" id="topic" value="Test Meeting">
+        </div>
+        <div class="form-group">
+            <label>Start Time:</label>
+            <input type="datetime-local" id="startTime">
+        </div>
+        <div class="form-group">
+            <label>Duration (minutes):</label>
+            <input type="number" id="duration" value="60">
+        </div>
+        <div class="form-group">
+            <label>Attendees (comma separated):</label>
+            <textarea id="attendees" placeholder="test@example.com, investor@example.com"></textarea>
+        </div>
+        <button onclick="createMeeting()">Create Meeting</button>
+        
+        <h2>Meetings</h2>
+        <button onclick="fetchMeetings()">Refresh Meetings</button>
+        <div id="meetings"></div>
+        
+        <div id="result"></div>
+    </div>
+
+    <script>
+        // Set default start time to 1 hour from now
+        const now = new Date();
+        now.setHours(now.getHours() + 1);
+        document.getElementById('startTime').value = now.toISOString().slice(0, 16);
+
+        async function createMeeting() {
+            const token = document.getElementById('token').value;
+            const topic = document.getElementById('topic').value;
+            const startTime = document.getElementById('startTime').value;
+            const duration = parseInt(document.getElementById('duration').value);
+            const attendees = document.getElementById('attendees').value.split(',').map(e => e.trim()).filter(e => e);
+
+            try {
+                const response = await fetch('/api/zoom/users/me/meetings', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        topic,
+                        start_time: startTime,
+                        duration,
+                        attendees
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('result').innerHTML = `<div class="success">Meeting created successfully! Join URL: ${data.join_url}</div>`;
+                    fetchMeetings();
+                } else {
+                    document.getElementById('result').innerHTML = `<div class="error">Error: ${data.error}</div>`;
+                }
+            } catch (error) {
+                document.getElementById('result').innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+
+        async function fetchMeetings() {
+            const token = document.getElementById('token').value;
+            
+            try {
+                const response = await fetch('/api/zoom/users/me/meetings', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    const meetingsDiv = document.getElementById('meetings');
+                    if (data.meetings && data.meetings.length > 0) {
+                        meetingsDiv.innerHTML = data.meetings.map(meeting => `
+                            <div class="meeting">
+                                <h3>${meeting.topic}</h3>
+                                <p>Start: ${new Date(meeting.start_time).toLocaleString()}</p>
+                                <p>Duration: ${meeting.duration} minutes</p>
+                                <button onclick="window.open('${meeting.join_url}', '_blank')">Join Meeting</button>
+                                <button onclick="deleteMeeting('${meeting.id}')">Delete</button>
+                            </div>
+                        `).join('');
+                    } else {
+                        meetingsDiv.innerHTML = '<p>No meetings found</p>';
+                    }
+                } else {
+                    document.getElementById('meetings').innerHTML = `<div class="error">Error fetching meetings: ${data.error}</div>`;
+                }
+            } catch (error) {
+                document.getElementById('meetings').innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+
+        async function deleteMeeting(meetingId) {
+            const token = document.getElementById('token').value;
+            
+            try {
+                const response = await fetch(`/api/zoom/meetings/${meetingId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    fetchMeetings();
+                } else {
+                    const data = await response.json();
+                    alert(`Error deleting meeting: ${data.error}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+</html>

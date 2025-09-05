@@ -9,11 +9,17 @@
     "dev:client": "vite --host",
     "dev:all": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:reliable": "node start-app.js",
+    "dev:safe": "node start-app.js --concurrent",
+    "start": "node start-app.js",
+    "server": "cd server && npm start",
+    "server:dev": "cd server && npm run dev",
     "preview": "vite preview",
     "build": "postcss src/index.css -o src/index.css -w && vite build",
-    "start": "react-scripts start",
     "build-css": "postcss src/index.css -o src/index.css",
-    "watch-css": "npm run build-css -- -w"
+    "watch-css": "npm run build-css -- -w",
+    "test:server": "cd server && npm test",
+    "install:server": "cd server && npm install",
+    "clean": "rm -rf node_modules package-lock.json && npm install"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.11",

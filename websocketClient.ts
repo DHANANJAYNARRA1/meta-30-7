@@ -1,297 +1,241 @@
-// @ts-ignore
-import io from 'socket.io-client';
-// Using the Socket type from socket.io-client
-type Socket = ReturnType<typeof io>;
+import { io, Socket } from 'socket.io-client';
 
-export class WebSocketClient {
+class WebSocketClient {
   private socket: Socket | null = null;
-  private listeners: Map<string, Set<Function>> = new Map();
-  private reconnectAttempts: number = 0;
-  private maxReconnectAttempts: number = 5;
-  private reconnectDelay: number = 3000; // 3 seconds
-  private connectionPromise: Promise<Socket> | null = null;
-  
-  constructor(private url: string = '') {
-    // Default to environment variable if available
-    if (!url) {
-      this.url = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://localhost:5001';
-    }
+  private token: string | null = null;
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 5;
+  private reconnectDelay = 1000;
+  private eventListeners: Map<string, Function[]> = new Map();
+
+  constructor() {
+    // Initialize event listeners map
+    this.eventListeners = new Map();
   }
-  
-  /**
-   * Connect to the WebSocket server
-   * @param token JWT token for authentication
-   * @returns Promise that resolves when connected
-   */
-  connect(token: string): Promise<Socket> {
-    if (this.connectionPromise) {
-      return this.connectionPromise;
-    }
-    
-    // Ensure token is properly formatted
-    if (token && !token.startsWith('Bearer ')) {
-      token = `Bearer ${token}`;
-    }
-    
-    this.connectionPromise = new Promise((resolve, reject) => {
+
+  // Connect to WebSocket server
+  async connect(authToken: string): Promise<void> {
+    return new Promise((resolve, reject) => {
       try {
-        console.log('Connecting to WebSocket with token:', token ? 'Token provided' : 'No token');
-        this.socket = io(this.url, {
-          auth: { token },
-          reconnection: true,
-          reconnectionAttempts: this.maxReconnectAttempts,
-          reconnectionDelay: this.reconnectDelay,
-          timeout: 30000, // 30 seconds for faster feedback
-          transports: ['websocket', 'polling'], // Try WebSocket first, fallback to polling
-          forceNew: true, // Force a new connection
-          autoConnect: true // Automatically connect
-        });
+        this.token = authToken;
         
+        // Disconnect existing connection if any
+        if (this.socket) {
+          this.socket.disconnect();
+        }
+
+        // Create new connection
+        this.socket = io('http://localhost:5001', {
+          auth: {
+            token: authToken
+          },
+          transports: ['websocket', 'polling'],
+          timeout: 10000,
+          forceNew: true
+        });
+
+        // Connection successful
         this.socket.on('connect', () => {
-          console.log('WebSocket connected');
+          console.log('WebSocket connected successfully');
           this.reconnectAttempts = 0;
-          this.notifyListeners('connection', { status: 'connected' });
-          if (this.socket) {
-            resolve(this.socket);
-          } else {
-            reject(new Error('Socket unexpectedly null after connect event'));
-          }
+          resolve();
         });
-        
-        this.socket.on('connect_error', (error: Error) => {
+
+        // Connection error
+        this.socket.on('connect_error', (error) => {
           console.error('WebSocket connection error:', error);
-          this.notifyListeners('error', { error: error.message });
-          this.reconnectAttempts++;
-          
-          if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            this.notifyListeners('connection', { status: 'failed' });
-            reject(error);
-            this.connectionPromise = null;
-          }
+          reject(error);
         });
-        
-        this.socket.on('disconnect', (reason: string) => {
+
+        // Handle disconnection
+        this.socket.on('disconnect', (reason) => {
           console.log('WebSocket disconnected:', reason);
-          this.notifyListeners('connection', { status: 'disconnected', reason });
           
-          if (reason === 'io server disconnect') {
-            // Server disconnected us, need to reconnect manually
-            this.socket?.connect();
-          }
-        });
-        
-        // Handle server errors
-        this.socket.on('error', (error: Error) => {
-          console.error('WebSocket error:', error);
-          this.notifyListeners('error', { error });
-        });
-        
-        // Set a connection timeout
-        const connectionTimeout = setTimeout(() => {
-          if (this.socket && !this.socket.connected) {
-            console.error('WebSocket connection timeout - server may be unavailable');
-            // Don't disconnect, just log the error and resolve with current socket
-            // This allows the application to continue functioning even without WebSocket
-            clearTimeout(connectionTimeout);
-            this.connectionPromise = null;
-            // Attempt to reconnect one more time before resolving
-            this.socket.connect();
-            
-            // Set a shorter timeout for the reconnection attempt
+          // Attempt to reconnect if not manually disconnected
+          if (reason !== 'io client disconnect' && this.reconnectAttempts < this.maxReconnectAttempts) {
             setTimeout(() => {
-              // Resolve instead of reject to prevent uncaught promise errors
-              // This allows the application to continue functioning even without WebSocket
-              console.log('Resolving WebSocket connection promise despite timeout');
-              if (this.socket) {
-                resolve(this.socket);
-              } else {
-                reject(new Error('WebSocket connection failed'));
+              this.reconnectAttempts++;
+              console.log(`Attempting to reconnect... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+              if (this.token) {
+                this.connect(this.token).catch(console.error);
               }
-            }, 3000); // Give it 3 more seconds to try connecting
+            }, this.reconnectDelay * this.reconnectAttempts);
           }
-        }, 30000); // 30 seconds timeout - reduced for faster feedback
-        
-        // Clear timeout on connect or error
-        this.socket.on('connect', () => clearTimeout(connectionTimeout));
-        this.socket.on('connect_error', () => clearTimeout(connectionTimeout));
-        
+        });
+
+        // Handle welcome message
+        this.socket.on('welcome', (data) => {
+          console.log('WebSocket welcome:', data);
+        });
+
+        // Handle errors
+        this.socket.on('error', (error) => {
+          console.error('WebSocket error:', error);
+        });
+
+        // Set up default event handlers
+        this.setupDefaultHandlers();
+
       } catch (error) {
-        console.error('Error initializing WebSocket:', error);
+        console.error('Failed to create WebSocket connection:', error);
         reject(error);
-        this.connectionPromise = null;
       }
     });
-    
-    return this.connectionPromise;
   }
-  
-  /**
-   * Disconnect from the WebSocket server
-   */
+
+  // Set up default event handlers
+  private setupDefaultHandlers(): void {
+    if (!this.socket) return;
+
+    // Handle query notifications
+    this.socket.on('query:received', (data) => {
+      console.log('New query received:', data);
+      this.emit('query:received', data);
+      
+      // Show browser notification if supported
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('New Query Received', {
+          body: data.message || 'You have received a new query',
+          icon: '/favicon.ico'
+        });
+      }
+    });
+
+    // Handle query responses
+    this.socket.on('query:response', (data) => {
+      console.log('Query response received:', data);
+      this.emit('query:response', data);
+      
+      // Show browser notification
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Query Response', {
+          body: `Response to your query: ${data.subject}`,
+          icon: '/favicon.ico'
+        });
+      }
+    });
+
+    // Handle product interest updates
+    this.socket.on('product:interest:update', (data) => {
+      console.log('Product interest update:', data);
+      this.emit('product:interest:update', data);
+    });
+
+    // Handle user activity updates (for admin dashboards)
+    this.socket.on('user_activity', (data) => {
+      console.log('User activity update:', data);
+      this.emit('user_activity', data);
+    });
+  }
+
+  // Add event listener
+  on(event: string, callback: Function): () => void {
+    if (!this.eventListeners.has(event)) {
+      this.eventListeners.set(event, []);
+    }
+    
+    const listeners = this.eventListeners.get(event)!;
+    listeners.push(callback);
+
+    // Return unsubscribe function
+    return () => {
+      const index = listeners.indexOf(callback);
+      if (index > -1) {
+        listeners.splice(index, 1);
+      }
+    };
+  }
+
+  // Remove event listener
+  off(event: string, callback?: Function): void {
+    if (!callback) {
+      // Remove all listeners for this event
+      this.eventListeners.delete(event);
+      return;
+    }
+    
+    const listeners = this.eventListeners.get(event);
+    if (listeners) {
+      const index = listeners.indexOf(callback);
+      if (index > -1) {
+        listeners.splice(index, 1);
+      }
+    }
+  }
+
+  // Emit event to listeners
+  private emit(event: string, data: any): void {
+    const listeners = this.eventListeners.get(event);
+    if (listeners) {
+      listeners.forEach(callback => {
+        try {
+          callback(data);
+        } catch (error) {
+          console.error(`Error in event listener for ${event}:`, error);
+        }
+      });
+    }
+  }
+
+  // Send message to server
+  send(event: string, data: any): void {
+    if (this.socket && this.socket.connected) {
+      this.socket.emit(event, data);
+    } else {
+      console.warn('WebSocket not connected. Cannot send message:', event, data);
+    }
+  }
+
+  // Send chat message
+  sendChatMessage(recipientId: string, message: string): void {
+    this.send('chat:message', { recipientId, message });
+  }
+
+  // Send product interest update
+  sendProductInterest(productId: string, action: 'like' | 'unlike'): void {
+    this.send('product:interest', { productId, action });
+  }
+
+  // Send user activity
+  sendUserActivity(activity: any): void {
+    this.send('user_activity', activity);
+  }
+
+  // Subscribe to notifications
+  subscribeToNotifications(topics: string[]): void {
+    this.send('notification:subscribe', { topics });
+  }
+
+  // Check if connected
+  isConnected(): boolean {
+    return this.socket ? this.socket.connected : false;
+  }
+
+  // Disconnect
   disconnect(): void {
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
-      this.connectionPromise = null;
-      this.listeners.clear();
-      console.log('WebSocket disconnected');
     }
+    this.token = null;
+    this.reconnectAttempts = 0;
   }
-  
-  /**
-   * Send a message to the server
-   * @param event Event name
-   * @param data Data to send
-   * @returns Promise that resolves when message is sent
-   */
-  emit(event: string, data: any): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (!this.socket || !this.socket.connected) {
-        reject(new Error('WebSocket not connected'));
-        return;
-      }
-      
-      this.socket.emit(event, data, (response: any) => {
-        if (response && response.error) {
-          reject(response.error);
-        } else {
-          resolve();
-        }
-      });
-    });
-  }
-  
-  /**
-   * Subscribe to chat messages
-   * @param callback Function to call when a message is received
-   * @returns Unsubscribe function
-   */
-  subscribeToChat(callback: (message: any) => void): () => void {
-    return this.on('chat:message', callback);
-  }
-  
-  /**
-   * Subscribe to notifications
-   * @param topics Array of topics to subscribe to
-   * @param callback Function to call when a notification is received
-   * @returns Unsubscribe function
-   */
-  subscribeToNotifications(topics: string[], callback: (notification: any) => void): () => void {
-    if (this.socket && this.socket.connected) {
-      this.socket.emit('notification:subscribe', { topics });
-    }
-    
-    return this.on('notification', callback);
-  }
-  
-  /**
-   * Subscribe to product interest updates
-   * @param callback Function to call when an update is received
-   * @returns Unsubscribe function
-   */
-  subscribeToProductInterest(callback: (update: any) => void): () => void {
-    return this.on('product:interest:update', callback);
-  }
-  
-  /**
-   * Send a chat message
-   * @param recipientId Recipient user ID
-   * @param message Message text
-   * @returns Promise that resolves when message is sent
-   */
-  sendChatMessage(recipientId: string, message: string): Promise<void> {
-    return this.emit('chat:message', { recipientId, message });
-  }
-  
-  /**
-   * Register interest in a product
-   * @param productId Product ID
-   * @param action Interest action (view, inquire, etc.)
-   * @returns Promise that resolves when interest is registered
-   */
-  registerProductInterest(productId: string, action: string): Promise<void> {
-    return this.emit('product:interest', { productId, action });
-  }
-  
-  /**
-   * Add a listener for an event
-   * @param event Event name
-   * @param callback Function to call when event is triggered
-   * @returns Unsubscribe function
-   */
-  on(event: string, callback: Function): () => void {
-    if (!this.listeners.has(event)) {
-      this.listeners.set(event, new Set());
-      
-      // Add socket listener if this is the first callback for this event
-      if (this.socket) {
-        this.socket.on(event, (data: any) => {
-          this.notifyListeners(event, data);
-        });
-      }
-    }
-    
-    this.listeners.get(event)!.add(callback);
-    
-    // Return unsubscribe function
-    return () => this.off(event, callback);
-  }
-  
-  /**
-   * Remove a listener for an event
-   * @param event Event name
-   * @param callback Function to remove (optional - if not provided, removes all listeners for the event)
-   */
-  off(event: string, callback?: Function): void {
-    if (!this.listeners.has(event)) {
-      return;
-    }
-    
-    const eventListeners = this.listeners.get(event)!;
-    
-    if (callback) {
-      // Remove specific callback
-      eventListeners.delete(callback);
-    } else {
-      // Remove all callbacks for this event
-      eventListeners.clear();
-    }
-    
-    // Remove socket listener if no more callbacks for this event
-    if (eventListeners.size === 0) {
-      this.listeners.delete(event);
-      this.socket?.off(event);
-    }
-  }
-  
-  /**
-   * Notify all listeners for an event
-   * @param event Event name
-   * @param data Event data
-   */
-  private notifyListeners(event: string, data: any): void {
-    const eventListeners = this.listeners.get(event);
-    if (eventListeners) {
-      eventListeners.forEach(callback => {
-        try {
-          callback(data);
-        } catch (error) {
-          console.error(`Error in ${event} listener:`, error);
-        }
-      });
-    }
-  }
-  
-  /**
-   * Check if the WebSocket is connected
-   * @returns True if connected, false otherwise
-   */
-  isConnected(): boolean {
-    return !!this.socket && this.socket.connected;
+
+  // Get connection status
+  getStatus(): string {
+    if (!this.socket) return 'disconnected';
+    return this.socket.connected ? 'connected' : 'connecting';
   }
 }
 
-// Create a singleton instance
-const websocketClient = new WebSocketClient();
+// Create singleton instance
+const webSocketClient = new WebSocketClient();
 
-export default websocketClient;
+// Request notification permission on load
+if ('Notification' in window && Notification.permission === 'default') {
+  Notification.requestPermission().then(permission => {
+    console.log('Notification permission:', permission);
+  });
+}
+
+export default webSocketClient;

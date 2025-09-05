@@ -1,5 +1,7 @@
 import ProductInterest from '../models/ProductInterest.js';
 import User from '../models/User.js';
+import Product from '../models/Product.js';
+import initializeWebSocketServer from '../services/websocketService.js';
 
 // @desc    Log product interest
 // @route   POST /api/product-interest/log
@@ -7,6 +9,22 @@ import User from '../models/User.js';
 export const logProductInterest = async (req, res) => {
   try {
     const { product, category, source, details } = req.body;
+
+    // Check if user has already liked this product
+    const existingInterest = await ProductInterest.findOne({
+      user: req.user._id,
+      product
+    });
+
+    if (existingInterest) {
+      return res.status(400).json({ message: 'You have already shown interest in this product' });
+    }
+
+    // Get product details to find owner
+    const productDoc = await Product.findById(product).populate('addedBy', '_id');
+    if (!productDoc) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
 
     // Create product interest log
     const interest = await ProductInterest.create({
@@ -17,7 +35,36 @@ export const logProductInterest = async (req, res) => {
       details: details || {},
     });
 
-    res.status(201).json(interest);
+    // Increment interest count in Product model
+    await Product.findByIdAndUpdate(product, { $inc: { interestCount: 1 } });
+
+    // Emit real-time WebSocket event for analytics update
+    try {
+      // Get WebSocket service instance (this would need to be properly injected in a real app)
+      // For now, we'll emit the event to update analytics in real-time
+      if (global.io) {
+        global.io.to('userType:Admin').to('userType:SuperAdmin').emit('product:interest:update', {
+          productId: product,
+          action: 'liked',
+          user: {
+            id: req.user._id,
+            name: req.user.name,
+            userType: req.user.userType
+          },
+          category,
+          source: source || 'Platform',
+          timestamp: new Date().toISOString()
+        });
+      }
+    } catch (wsError) {
+      console.error('WebSocket emission error:', wsError);
+      // Continue without WebSocket - don't fail the request
+    }
+
+    res.status(201).json({
+      ...interest.toObject(),
+      productOwnerId: productDoc.addedBy?._id
+    });
   } catch (error) {
     console.error('Product interest logging error:', error);
     res.status(500).json({ message: 'Failed to log product interest' });
@@ -230,6 +277,195 @@ export const getProductInterestStats = async (req, res) => {
   }
 };
 
+// @desc    Approve product interest query
+// @route   PUT /api/product-interest/:id/approve
+// @access  Private/SuperAdmin
+export const approveProductInterest = async (req, res) => {
+  try {
+    const { primaryIntent, areasOfInterest, adminApprovedText } = req.body;
+
+    const interest = await ProductInterest.findByIdAndUpdate(
+      req.params.id,
+      {
+        approvalStatus: 'approved',
+        primaryIntent,
+        areasOfInterest,
+        adminApprovedText,
+        approvedBy: req.user._id,
+        approvedAt: new Date()
+      },
+      { new: true }
+    ).populate('user', 'name email userType');
+
+    if (!interest) {
+      return res.status(404).json({ message: 'Product interest not found' });
+    }
+
+    // Emit real-time WebSocket event
+    try {
+      if (global.io) {
+        global.io.to('userType:Admin').to('userType:SuperAdmin').emit('query:approved', {
+          queryId: interest._id,
+          userType: interest.user.userType,
+          approvedBy: req.user.name,
+          timestamp: new Date().toISOString()
+        });
+      }
+    } catch (wsError) {
+      console.error('WebSocket emission error:', wsError);
+    }
+
+    res.json(interest);
+  } catch (error) {
+    console.error('Approve product interest error:', error);
+    res.status(500).json({ message: 'Failed to approve product interest' });
+  }
+};
+
+// @desc    Reject product interest query
+// @route   PUT /api/product-interest/:id/reject
+// @access  Private/SuperAdmin
+export const rejectProductInterest = async (req, res) => {
+  try {
+    const { reason } = req.body;
+
+    const interest = await ProductInterest.findByIdAndUpdate(
+      req.params.id,
+      {
+        approvalStatus: 'rejected',
+        rejectionReason: reason,
+        rejectedBy: req.user._id,
+        rejectedAt: new Date()
+      },
+      { new: true }
+    ).populate('user', 'name email userType');
+
+    if (!interest) {
+      return res.status(404).json({ message: 'Product interest not found' });
+    }
+
+    // Emit real-time WebSocket event
+    try {
+      if (global.io) {
+        global.io.to('userType:Admin').to('userType:SuperAdmin').emit('query:rejected', {
+          queryId: interest._id,
+          userType: interest.user.userType,
+          rejectedBy: req.user.name,
+          reason,
+          timestamp: new Date().toISOString()
+        });
+      }
+    } catch (wsError) {
+      console.error('WebSocket emission error:', wsError);
+    }
+
+    res.json(interest);
+  } catch (error) {
+    console.error('Reject product interest error:', error);
+    res.status(500).json({ message: 'Failed to reject product interest' });
+  }
+};
+
+// @desc    Send approved query to investor
+// @route   POST /api/product-interest/:id/send-to-investor
+// @access  Private/SuperAdmin
+export const sendToInvestor = async (req, res) => {
+  try {
+    const { primaryIntent, areasOfInterest, adminApprovedText, originalQuestion } = req.body;
+
+    const interest = await ProductInterest.findByIdAndUpdate(
+      req.params.id,
+      {
+        approvalStatus: 'sent_to_investor',
+        primaryIntent,
+        areasOfInterest,
+        adminApprovedText,
+        originalQuestion,
+        sentToInvestorBy: req.user._id,
+        sentToInvestorAt: new Date()
+      },
+      { new: true }
+    ).populate('user', 'name email userType');
+
+    if (!interest) {
+      return res.status(404).json({ message: 'Product interest not found' });
+    }
+
+    // Emit real-time WebSocket event
+    try {
+      if (global.io) {
+        global.io.to('userType:Investor').emit('query:received', {
+          queryId: interest._id,
+          fromUserType: interest.user.userType,
+          toUserType: 'Investor',
+          primaryIntent,
+          areasOfInterest,
+          adminApprovedText,
+          originalQuestion,
+          sentBy: req.user.name,
+          timestamp: new Date().toISOString()
+        });
+      }
+    } catch (wsError) {
+      console.error('WebSocket emission error:', wsError);
+    }
+
+    res.json(interest);
+  } catch (error) {
+    console.error('Send to investor error:', error);
+    res.status(500).json({ message: 'Failed to send to investor' });
+  }
+};
+
+// @desc    Send approved query to founder
+// @route   POST /api/product-interest/:id/send-to-founder
+// @access  Private/SuperAdmin
+export const sendToFounder = async (req, res) => {
+  try {
+    const { topicsSelected, originalQuestion, adminApprovedText } = req.body;
+
+    const interest = await ProductInterest.findByIdAndUpdate(
+      req.params.id,
+      {
+        approvalStatus: 'sent_to_founder',
+        topicsSelected,
+        originalQuestion,
+        adminApprovedText,
+        sentToFounderBy: req.user._id,
+        sentToFounderAt: new Date()
+      },
+      { new: true }
+    ).populate('user', 'name email userType');
+
+    if (!interest) {
+      return res.status(404).json({ message: 'Product interest not found' });
+    }
+
+    // Emit real-time WebSocket event
+    try {
+      if (global.io) {
+        global.io.to('userType:Founder').emit('query:received', {
+          queryId: interest._id,
+          fromUserType: interest.user.userType,
+          toUserType: 'Founder',
+          topicsSelected,
+          originalQuestion,
+          adminApprovedText,
+          sentBy: req.user.name,
+          timestamp: new Date().toISOString()
+        });
+      }
+    } catch (wsError) {
+      console.error('WebSocket emission error:', wsError);
+    }
+
+    res.json(interest);
+  } catch (error) {
+    console.error('Send to founder error:', error);
+    res.status(500).json({ message: 'Failed to send to founder' });
+  }
+};
+
 // @desc    Delete product interest (unlike a product)
 // @route   DELETE /api/product-interest/:productId
 // @access  Private
@@ -246,6 +482,41 @@ export const deleteProductInterest = async (req, res) => {
 
     if (!deletedInterest) {
       return res.status(404).json({ message: 'Product interest not found' });
+    }
+
+    // Decrement interest count in Product model, but ensure it doesn't go below 0
+    await Product.findByIdAndUpdate(
+      productId,
+      [
+        {
+          $set: {
+            interestCount: {
+              $max: [{ $subtract: ['$interestCount', 1] }, 0]
+            }
+          }
+        }
+      ]
+    );
+
+    // Emit real-time WebSocket event for analytics update
+    try {
+      if (global.io) {
+        global.io.to('userType:Admin').to('userType:SuperAdmin').emit('product:interest:update', {
+          productId: productId,
+          action: 'unliked',
+          user: {
+            id: userId,
+            name: req.user.name,
+            userType: req.user.userType
+          },
+          category: deletedInterest.category,
+          source: deletedInterest.source,
+          timestamp: new Date().toISOString()
+        });
+      }
+    } catch (wsError) {
+      console.error('WebSocket emission error:', wsError);
+      // Continue without WebSocket - don't fail the request
     }
 
     res.json({ message: 'Product interest removed successfully' });

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, Calendar, MessageSquare, Settings, LogOut, BarChart2, Clock, User, BookOpen, RefreshCw, Package, Home } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar, MessageSquare, Settings, LogOut, BarChart2, Clock, User, BookOpen, RefreshCw, Package } from 'lucide-react';
+
 import { DashboardSettingsView } from './DashboardSettingsView';
 import ProductDisplay from '../../ProductDisplay';
 
@@ -40,12 +41,12 @@ const useApi = () => {
 
 const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => void }> = ({ activeView, setActiveView }) => {
     const navigate = useNavigate();
+    const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
     const handleLogout = () => {
         localStorage.removeItem('userInfo');
         localStorage.removeItem('openSettings');
         navigate('/auth');
     };
-    const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
 
     const navItems = [
         { id: 'dashboard', name: 'Dashboard', icon: <LayoutDashboard size={18} /> },
@@ -55,7 +56,7 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
         { id: 'analytics', name: 'Analytics', icon: <BarChart2 size={18} /> },
         { id: 'products', name: 'Browse Products', icon: <Package size={18} /> },
     ];
-    
+
     return (
         <div className="w-64 bg-[#111827] text-gray-300 flex flex-col min-h-screen flex-shrink-0">
             <div className="p-5 text-center border-b border-gray-700">
@@ -82,22 +83,22 @@ const Sidebar: React.FC<{ activeView: string; setActiveView: (view: string) => v
                 ))}
             </nav>
             <div className="p-3 border-t border-gray-700">
-                <button 
-                    onClick={() => setActiveView('settings')} 
+                <button
+                    onClick={() => setActiveView('settings')}
                     className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors ${activeView === 'settings' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}
                 >
                     <Settings size={18} />
                     <span>Settings</span>
                 </button>
-                <button 
-                    onClick={() => navigate('/')} 
+                <button
+                    onClick={() => navigate('/')}
                     className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors text-gray-400 hover:bg-blue-900/30 hover:text-blue-300 mt-2"
                 >
-                    <Home size={18} />
+                    <LogOut size={18} className="rotate-180" />
                     <span>Home Page</span>
                 </button>
-                <button 
-                    onClick={handleLogout} 
+                <button
+                    onClick={handleLogout}
                     className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors text-gray-400 hover:bg-red-900/30 hover:text-red-300 mt-2"
                 >
                     <LogOut size={18} />
@@ -117,36 +118,81 @@ const MainDashboardView: React.FC = () => {
     ]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [superAdminData, setSuperAdminData] = useState<any>(null);
     const api = useApi();
-    
+
     const [refreshInterval, setRefreshInterval] = useState<number | null>(null);
 
     const fetchMentorStats = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
-            // Make API call to fetch real-time mentor statistics
-            const result = await api('/api/mentor/stats', {
+            // Fetch real-time data from superadmin analytics
+            const superAdminResult = await api('/api/analytics/superadmin', {
                 method: 'GET',
                 headers: {
                     'Cache-Control': 'no-cache'
                 }
             });
-            
-            console.log('Mentor statistics fetched:', result);
-            
-            // Update stats with real data
+
+            console.log('SuperAdmin analytics fetched:', superAdminResult);
+            setSuperAdminData(superAdminResult.data);
+
+            // Also fetch mentor-specific stats
+            const mentorResult = await api('/api/mentor/stats', {
+                method: 'GET',
+                headers: {
+                    'Cache-Control': 'no-cache'
+                }
+            });
+
+            console.log('Mentor statistics fetched:', mentorResult);
+
+            // Combine data from both sources for comprehensive real-time view
             setStats([
-                { title: "Active Mentees", value: result.activeMentees.toString(), change: result.menteeChange },
-                { title: "Upcoming Sessions", value: result.upcomingSessions.toString(), change: result.nextSession },
-                { title: "Hours Mentored", value: result.hoursMentored.toString(), change: result.hoursChange },
-                { title: "Satisfaction Rate", value: `${result.satisfactionRate}%`, change: result.satisfactionDetails },
+                {
+                    title: "Active Mentees",
+                    value: mentorResult.activeMentees?.toString() || "0",
+                    change: mentorResult.menteeChange || "Real-time data"
+                },
+                {
+                    title: "Upcoming Sessions",
+                    value: mentorResult.upcomingSessions?.toString() || "0",
+                    change: mentorResult.nextSession || "Real-time data"
+                },
+                {
+                    title: "Hours Mentored",
+                    value: mentorResult.hoursMentored?.toString() || "0",
+                    change: mentorResult.hoursChange || "Real-time data"
+                },
+                {
+                    title: "Satisfaction Rate",
+                    value: `${mentorResult.satisfactionRate || 0}%`,
+                    change: mentorResult.satisfactionDetails || "Real-time data"
+                },
             ]);
         } catch (err: any) {
-            console.error('Error fetching mentor statistics:', err);
-            setError(err.message || 'Failed to load mentor statistics');
-            
-            // Don't use mock data, just show error state
+            console.error('Error fetching statistics:', err);
+            setError(err.message || 'Failed to load statistics');
+
+            // Fallback to basic mentor stats if superadmin data fails
+            try {
+                const mentorResult = await api('/api/mentor/stats', {
+                    method: 'GET',
+                    headers: {
+                        'Cache-Control': 'no-cache'
+                    }
+                });
+
+                setStats([
+                    { title: "Active Mentees", value: mentorResult.activeMentees?.toString() || "0", change: mentorResult.menteeChange || "Data available" },
+                    { title: "Upcoming Sessions", value: mentorResult.upcomingSessions?.toString() || "0", change: mentorResult.nextSession || "Data available" },
+                    { title: "Hours Mentored", value: mentorResult.hoursMentored?.toString() || "0", change: mentorResult.hoursChange || "Data available" },
+                    { title: "Satisfaction Rate", value: `${mentorResult.satisfactionRate || 0}%`, change: mentorResult.satisfactionDetails || "Data available" },
+                ]);
+            } catch (fallbackErr) {
+                console.error('Fallback mentor stats also failed:', fallbackErr);
+            }
         } finally {
             setLoading(false);
         }
@@ -155,14 +201,14 @@ const MainDashboardView: React.FC = () => {
     useEffect(() => {
         // Initial data fetch
         fetchMentorStats();
-        
-        // Set up auto-refresh every 30 seconds
+
+        // Set up auto-refresh every 5 minutes to reduce shaking
         const interval = window.setInterval(() => {
             fetchMentorStats();
-        }, 30000);
-        
+        }, 300000);
+
         setRefreshInterval(interval);
-        
+
         // Clean up on component unmount
         return () => {
             if (refreshInterval) {
@@ -439,7 +485,8 @@ const SessionsView: React.FC = () => {
     return (
         <div>
             <h2 className="text-3xl font-bold text-white mb-2">Mentoring Sessions</h2>
-            <p className="text-gray-400 mb-8">Schedule and manage your mentoring sessions.</p>
+            <p className="text-gray-400 mb-4">Schedule and manage your mentoring sessions.</p>
+
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                 <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">

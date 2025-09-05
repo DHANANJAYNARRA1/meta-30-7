@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Rocket, Users, BarChart3, CheckCircle, HelpCircle, DollarSign, X } from 'lucide-react';
+import { Rocket, Users, BarChart3, CheckCircle, HelpCircle, DollarSign, X, Video } from 'lucide-react';
+import QuerySidebar from '../QuerySidebar';
+import MeetingSidebar from '../MeetingSidebar';
 
 // Fallback function for image loading errors
 const handleImageError = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    e.currentTarget.src = '/images/placeholder.svg';
+    const img = e.currentTarget;
+    if (img.dataset.fallbackApplied === 'true') return; // avoid infinite loop
+    img.dataset.fallbackApplied = 'true';
+    img.src = '/placeholder.svg';
     console.log('Image failed to load, using placeholder');
 };
 
@@ -67,17 +72,18 @@ const floatingTagPositions = [
 
 
 const productSlides = [
-  { name: 'Funding Match', desc: 'Connect instantly with relevant investors based on your startup profile.', image: '/images/funding-match.svg' },
-  { name: 'Mentor Network', desc: 'Access a curated network of industry experts and advisors.', image: '/images/mentor-network.svg' },
-  { name: 'Analytics Suite', desc: 'Track investor interest, document status, and funding progress in real time.', image: '/images/analytics-suite.svg' },
-  { name: 'Document Automation', desc: 'Automate and manage all your fundraising and compliance documents.', image: '/images/document-automation.svg' },
-  { name: 'Market Access', desc: 'Expand your reach with our market access programs and global network.', image: '/images/market-access.svg' },
-  { name: 'Investor CRM', desc: 'Manage investor relationships and communications in one place.', image: '/images/investor-crm.svg' },
+  { name: 'Funding Match', desc: 'Connect instantly with relevant investors based on your startup profile.', image: 'assests/images/f1.jpeg' },
+  { name: 'Mentor Network', desc: 'Access a curated network of industry experts and advisors.', image: 'assests/images/f2.jpeg' },
+  { name: 'Analytics Suite', desc: 'Track investor interest, document status, and funding progress in real time.', image: 'assests/images/f3.jpeg' },
+  { name: 'Document Automation', desc: 'Automate and manage all your fundraising and compliance documents.', image: 'assests/images/f4.jpeg' },
+  { name: 'Market Access', desc: 'Expand your reach with our market access programs and global network.', image: 'assests/images/f5.jpeg' },
+  { name: 'Investor CRM', desc: 'Manage investor relationships and communications in one place.', image: 'assests/images/f2.jpeg' },
 ];
 
 export const FoundersPage: React.FC = () => {
   const navigate = useNavigate();
   const [modalInfo, setModalInfo] = useState<string | null>(null);
+  const [showMeetings, setShowMeetings] = useState(false);
 
   return (
     <>
@@ -254,8 +260,15 @@ export const FoundersPage: React.FC = () => {
           <div className="text-center mt-12">
             <button onClick={() => navigate('/auth')} className="px-10 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold rounded-xl text-2xl shadow-lg hover:from-purple-600 hover:to-blue-600 transition">Sign Up &amp; Grow Your Startup</button>
           </div>
+
+          {/* Meeting Button for Founders */}
+         
+
+          {/* Query Sidebar for Founders */}
+         
         </div>
       </div>
+      <MeetingSidebar isOpen={showMeetings} onClose={() => setShowMeetings(false)} />
     </>
   );
 };
